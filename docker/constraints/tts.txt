@@ -2,6 +2,8 @@
 torch==2.4.1
 torchaudio==2.4.1
 numpy>=1.24,<2.0
+# pyarrow 26 needs NumPy 2 but does not declare it.
+pyarrow<26
 # pyworld imports pkg_resources; setuptools 81+ removed it.
 setuptools<81
 huggingface_hub>=0.23,<1.0
@@ -16,6 +18,13 @@ huggingface_hub>=0.23,<1.0
 # matcha.hifigan.models).
 openai-whisper>=20231117
 omegaconf>=2.3,<2.4
+# The version in CosyVoice's requirements.txt. CosyVoice2 passes an attention mask
+# for the current step only, and newer versions (seen with 4.57) then hide all
+# earlier steps. That raises no error, but the speech is babble without an end.
+# ChatTTS 0.2.5 needs a newer transformers; 0.2.4 works with this one.
+# After changing either, run the tts sweep: it checks the length of the speech.
+transformers==4.51.3
+ChatTTS==0.2.4
 matcha-tts==0.0.7.0
 HyperPyYAML>=1.2,<2.0
 inflect>=7.0,<8.0

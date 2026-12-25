@@ -82,8 +82,9 @@ class WarmupReport:
 def warmup_silero_vad(r: WarmupReport) -> None:
     try:
         import torch
+        from silero_vad import load_silero_vad
 
-        torch.hub.load("snakers4/silero-vad", "silero_vad", trust_repo=True)
+        load_silero_vad(onnx=not hasattr(torch.jit, "load"))
         r.record_ok("silero_vad")
     except ImportError:
         r.record_skip("silero_vad", "torch not installed")

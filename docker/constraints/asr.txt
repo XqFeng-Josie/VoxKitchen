@@ -2,6 +2,8 @@
 torch==2.4.1
 torchaudio==2.4.1
 numpy>=1.24,<2.0
+# pyarrow 26 needs NumPy 2 but does not declare it.
+pyarrow<26
 # pyworld imports pkg_resources; setuptools 81+ removed it.
 setuptools<81
 # pyannote 3.x only needs >=0.13; cap upper bound so future 1.x API changes don't bite.

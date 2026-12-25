@@ -64,6 +64,11 @@ jobs:
           - name: tts
             extras: "tts-kokoro"
             description: "kokoro (open TTS engines via misaki tokenizer)"
+          - name: enhance
+            # Not part of `dev`: it pins numpy<2 and has no wheels for
+            # Python 3.12+ (building it there needs Rust).
+            extras: "enhance"
+            description: "DeepFilterNet (speech_enhance)"
     name: ${{ matrix.cluster.name }} (${{ matrix.cluster.description }})
     steps:
       - uses: actions/checkout@v5
@@ -95,16 +100,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-          pip install pytest scipy
           # Install the core cluster (what main CI already covers) +
           # this cluster's heavy extras on top. If `pip install` itself
           # fails this step is what the early-warning is about.
-          # The base set MUST mirror what the main ci job installs — otherwise
-          # tests for already-covered extras (viz/plotly etc.) flap red here
-          # for a reason that has nothing to do with the cluster under test.
-          # Mirror ci.yml's `[audio,segment,quality,pack,pitch,dnsmos,classify,enhance,viz]`
-          # and add this cluster on top.
-          pip install -e ".[audio,segment,quality,pack,pitch,dnsmos,classify,enhance,viz,${{ matrix.cluster.extras }}]"
+          # `dev` is what the main ci job installs, so a red cluster here
+          # points at that cluster's own extras.
+          pip install -e ".[dev,${{ matrix.cluster.extras }}]"
 
       - name: List installed extras (for failure forensics)
         run: |
@@ -115,8 +116,10 @@ jobs:
         # extras not installed for this cluster stay SKIPPED (and that's
         # fine — they'll be caught by a sibling cluster). The point is:
         # in each cluster, the relevant tests must now run and pass.
+        #
+        # The pack tests run in the main ci job. Some clusters here pin
+        # numpy<2, which current pyarrow does not support.
         run: |
           pytest -v -m "not slow and not gpu" \
             --deselect tests/unit/operators/pack/test_pack_huggingface.py \
-            --deselect tests/unit/operators/pack/test_pack_parquet.py \
-            --deselect tests/unit/viz/test_report.py
+            --deselect tests/unit/operators/pack/test_pack_parquet.py

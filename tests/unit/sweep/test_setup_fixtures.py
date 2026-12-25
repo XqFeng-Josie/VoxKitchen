@@ -24,6 +24,7 @@ def test_setup_creates_all_generated_fixtures(tmp_path: Path) -> None:
     assert (fixtures_dir / "rir" / "synthetic-rir.wav").is_file()
     assert (fixtures_dir / "manifests" / "text-en-1cut.jsonl.gz").is_file()
     assert (fixtures_dir / "manifests" / "text-zh-1cut.jsonl.gz").is_file()
+    assert (fixtures_dir / "manifests" / "speaker-turns-1cut.jsonl.gz").is_file()
     # Added in Task 7 (cer_wer fixture-based approach + speaker_similarity .npy)
     assert (fixtures_dir / "manifests" / "cer-wer-1cut.jsonl.gz").is_file()
     assert (fixtures_dir / "embeddings" / "ref-speaker.npy").is_file()

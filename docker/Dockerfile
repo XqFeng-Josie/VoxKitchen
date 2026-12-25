@@ -3,17 +3,17 @@
 # VoxKitchen: one Dockerfile, six build targets, five isolated envs.
 #
 # Targets (use --target <name>):
-#   slim          core env only               ~13 GB   CPU
-#   asr           core + asr                  ~48 GB   GPU
-#   diarize       core + pyannote             ~32 GB   GPU
-#   tts           core + kokoro/chattts/cv    ~44 GB   GPU
-#   fish-speech   core + fish-speech (t2.8)   ~57 GB   GPU
-#   latest        all five envs merged        ~123 GB  GPU
+#   slim          core env only               CPU
+#   asr           core + asr                  GPU
+#   diarize       core + pyannote             GPU
+#   tts           core + kokoro/chattts/cv    GPU
+#   fish-speech   core + fish-speech (t2.8)   GPU
+#   latest        all five envs merged        GPU
 #
 # Examples:
 #   docker build --target slim    -t voxkitchen:slim    -f docker/Dockerfile .
 #   docker build --target latest  -t voxkitchen:latest  -f docker/Dockerfile .
-#   docker build --target latest --build-arg HF_TOKEN=hf_xxx \
+#   HF_TOKEN=hf_xxx docker build --target latest --secret id=hf_token,env=HF_TOKEN \
 #       -t voxkitchen:latest -f docker/Dockerfile .    # bakes pyannote in
 #
 # Or via the vkit CLI wrapper (reads HF_TOKEN from ./.env automatically):
@@ -23,10 +23,16 @@
 # ============================================================
 
 # Global build args (available in every stage that re-declares them).
-ARG HF_TOKEN=""
 ARG VOXKITCHEN_VERSION="0.0.0.dev0"
 
-FROM pytorch/pytorch:2.4.1-cuda12.4-cudnn9-runtime AS base
+# Base image. Each env brings its own torch, so the base only provides Python
+# 3.11 and system libraries. The slim target is CPU-only: build it with
+#   --build-arg BASE_IMAGE=python:3.11-slim-bookworm
+# (scripts/release.sh and `vkit docker build slim` do) to leave out ~3 GB of
+# unused CUDA libraries.
+ARG BASE_IMAGE="pytorch/pytorch:2.4.1-cuda12.4-cudnn9-runtime"
+
+FROM ${BASE_IMAGE} AS base
 
 ARG VOXKITCHEN_VERSION
 
@@ -85,6 +91,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && chmod 1777 /tmp/numba-cache \
     && rm -rf /var/lib/apt/lists/*
 
+# Let non-root users read and extend the model cache. Run it in the same RUN that
+# downloads the models: chmod in a later layer stores every changed file twice,
+# which used to add 6-9 GB to the GPU images and 21 GB to :latest.
+RUN printf '%s\n' '#!/bin/sh' \
+        'mkdir -p /opt/voxkitchen/model_cache' \
+        'find /opt/voxkitchen/model_cache ! -type l ! -perm -a+rwX -exec chmod a+rwX {} +' \
+        > /usr/local/bin/open-model-cache \
+    && chmod +x /usr/local/bin/open-model-cache \
+    && mkdir -p /opt/voxkitchen/model_cache
+
 WORKDIR /app
 
 # Copy pyproject + a stub package first so pip install is cacheable even
@@ -97,6 +113,8 @@ RUN mkdir -p voxkitchen && \
     echo '' > voxkitchen/__init__.py
 
 COPY docker/constraints/ /app/docker/constraints/
+# Named in pyproject's force-include, so the build backend needs it from the start.
+COPY examples/demo_data/demo1.opus examples/demo_data/demo1.opus
 
 # ============================================================
 # core-env: CPU torch, lightweight deps. Parent env of any build.
@@ -105,12 +123,13 @@ FROM base AS core-env
 
 RUN uv venv /opt/voxkitchen/envs/core --python 3.11
 
-# CPU PyTorch from the dedicated index (uv respects --index-url per-package).
+# CPU PyTorch. Do not go back to `--index-url <cpu> --extra-index-url <pypi>`:
+# uv takes a package from the first index that has it and ranks the extra index
+# first, so that spelling silently installed the CUDA build from PyPI.
 RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
     uv pip install --python /opt/voxkitchen/envs/core/bin/python \
         -c /app/docker/constraints/core.txt \
-        --index-url https://download.pytorch.org/whl/cpu \
-        --extra-index-url https://pypi.org/simple \
+        --torch-backend=cpu \
         torch==2.4.1 torchaudio==2.4.1
 
 # Core package (no extras yet). MUST succeed.
@@ -125,6 +144,7 @@ RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
 RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
     uv pip install --python /opt/voxkitchen/envs/core/bin/python \
         -c /app/docker/constraints/core.txt \
+        --torch-backend=cpu \
         -e ".[audio,segment,quality,pack,pitch,dnsmos,classify,enhance,codec,viz,viz-panel]"
 
 # Full source (overwrites the stub). Reinstall with --no-deps so the resolver
@@ -134,7 +154,8 @@ RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
     uv pip install --python /opt/voxkitchen/envs/core/bin/python -e . --no-deps
 
 # Pre-download core models; dump this env's operator schemas for later merge.
-RUN /opt/voxkitchen/envs/core/bin/python scripts/warmup_models.py --group core || true
+RUN (/opt/voxkitchen/envs/core/bin/python scripts/warmup_models.py --group core || true) \
+    && open-model-cache
 RUN mkdir -p /opt/voxkitchen && \
     /opt/voxkitchen/envs/core/bin/python -m voxkitchen.runtime.dump_schemas \
         --env core --out /opt/voxkitchen/schemas_core.json
@@ -152,10 +173,10 @@ RUN /opt/voxkitchen/envs/core/bin/python -m voxkitchen.runtime.merge_schemas \
 
 # Build-time smoke test. Fails the build if any expected core operator
 # didn't register (i.e. an extras group silently failed to install).
-RUN /opt/voxkitchen/envs/core/bin/vkit doctor --expect core
+RUN /opt/voxkitchen/envs/core/bin/vkit doctor --expect core --check-imports
 
 # World-readable for non-root runtime; see latest-target comment.
-RUN chmod -R a+rX /opt/voxkitchen
+RUN find /opt/voxkitchen ! -type l ! -perm -a+rX -exec chmod a+rX {} +
 
 LABEL org.opencontainers.image.source="https://github.com/XqFeng-Josie/VoxKitchen" \
       org.opencontainers.image.url="https://github.com/XqFeng-Josie/VoxKitchen" \
@@ -173,9 +194,6 @@ CMD ["--help"]
 # asr-env: layered on core-env
 # ============================================================
 FROM core-env AS asr-env
-
-# Re-import the global ARG so this stage can see it (Docker ARG scoping).
-ARG HF_TOKEN
 
 RUN uv venv /opt/voxkitchen/envs/asr --python 3.11
 
@@ -206,14 +224,18 @@ RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
 # newer torch dropped the private `Union` re-export wenet relies on.
 RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
     git clone --filter=blob:none https://github.com/wenet-e2e/wenet.git /opt/wenet-src && \
-    git -C /opt/wenet-src checkout 51b577282dd62a84596fce381aab930f9f62b547 && \
+    git -C /opt/wenet-src checkout fb69aad3efe17cb3f162923b3b9a61790cb5f37d && \
     uv pip install --python /opt/voxkitchen/envs/asr/bin/python \
         -c /app/docker/constraints/asr.txt /opt/wenet-src
 
 RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
     uv pip install --python /opt/voxkitchen/envs/asr/bin/python -e . --no-deps
 
-RUN HF_TOKEN=${HF_TOKEN} /opt/voxkitchen/envs/asr/bin/python scripts/warmup_models.py --group asr || true
+# The token is a build secret, never a build arg: args are stored in the image
+# history, where anyone who pulls the image can read them.
+RUN --mount=type=secret,id=hf_token \
+    (HF_TOKEN="$(cat /run/secrets/hf_token 2>/dev/null)" /opt/voxkitchen/envs/asr/bin/python scripts/warmup_models.py --group asr || true) \
+    && open-model-cache
 RUN /opt/voxkitchen/envs/asr/bin/python -m voxkitchen.runtime.dump_schemas \
         --env asr --out /opt/voxkitchen/schemas_asr.json
 
@@ -223,8 +245,6 @@ RUN /opt/voxkitchen/envs/asr/bin/python -m voxkitchen.runtime.dump_schemas \
 # stays focused for users who only need speaker diarization.
 # ============================================================
 FROM core-env AS diarize-env
-
-ARG HF_TOKEN
 
 RUN uv venv /opt/voxkitchen/envs/diarize --python 3.11
 
@@ -243,7 +263,9 @@ RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
 RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
     uv pip install --python /opt/voxkitchen/envs/diarize/bin/python -e . --no-deps
 
-RUN HF_TOKEN=${HF_TOKEN} /opt/voxkitchen/envs/diarize/bin/python scripts/warmup_models.py --group diarize || true
+RUN --mount=type=secret,id=hf_token \
+    (HF_TOKEN="$(cat /run/secrets/hf_token 2>/dev/null)" /opt/voxkitchen/envs/diarize/bin/python scripts/warmup_models.py --group diarize || true) \
+    && open-model-cache
 RUN /opt/voxkitchen/envs/diarize/bin/python -m voxkitchen.runtime.dump_schemas \
         --env diarize --out /opt/voxkitchen/schemas_diarize.json
 
@@ -327,7 +349,8 @@ RUN TTS_SITE=$(/opt/voxkitchen/envs/tts/bin/python \
 RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
     uv pip install --python /opt/voxkitchen/envs/tts/bin/python -e . --no-deps
 
-RUN /opt/voxkitchen/envs/tts/bin/python scripts/warmup_models.py --group tts || true
+RUN (/opt/voxkitchen/envs/tts/bin/python scripts/warmup_models.py --group tts || true) \
+    && open-model-cache
 RUN /opt/voxkitchen/envs/tts/bin/python -m voxkitchen.runtime.dump_schemas \
         --env tts --out /opt/voxkitchen/schemas_tts.json
 
@@ -364,14 +387,15 @@ RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
 RUN --mount=type=cache,id=uv-cache,target=/root/.cache/uv,sharing=locked \
     uv pip install --python /opt/voxkitchen/envs/fish-speech/bin/python -e . --no-deps
 
-RUN /opt/voxkitchen/envs/fish-speech/bin/python scripts/warmup_models.py --group fish-speech || true
+RUN (/opt/voxkitchen/envs/fish-speech/bin/python scripts/warmup_models.py --group fish-speech || true) \
+    && open-model-cache
 RUN /opt/voxkitchen/envs/fish-speech/bin/python -m voxkitchen.runtime.dump_schemas \
         --env fish-speech --out /opt/voxkitchen/schemas_fish-speech.json
 
 # ============================================================
 # Single-env targets. Each one:
 #   * merges core + <env> schemas into op_schemas.json
-#   * runs `vkit doctor --expect <env>` as a build-time smoke test
+#   * runs `vkit doctor --expect <env> --check-imports` as a build-time smoke test
 #   * flips permissions so non-root users can read site-packages + write cache
 #
 # Users who only need one capability (e.g. "just diarization") pull the
@@ -386,9 +410,9 @@ RUN /opt/voxkitchen/envs/core/bin/python -m voxkitchen.runtime.merge_schemas \
         /opt/voxkitchen/schemas_asr.json \
         --schemas-out /opt/voxkitchen/op_schemas.json \
         --env-map-out /opt/voxkitchen/op_env_map.json
-RUN /opt/voxkitchen/envs/core/bin/vkit doctor --expect core
-RUN /opt/voxkitchen/envs/asr/bin/vkit  doctor --expect asr
-RUN chmod -R a+rX /opt/voxkitchen && chmod -R a+rwX /opt/voxkitchen/model_cache
+RUN /opt/voxkitchen/envs/core/bin/vkit doctor --expect core --check-imports
+RUN /opt/voxkitchen/envs/asr/bin/vkit  doctor --expect asr --check-imports
+RUN find /opt/voxkitchen ! -type l ! -perm -a+rX -exec chmod a+rX {} +
 LABEL org.opencontainers.image.source="https://github.com/XqFeng-Josie/VoxKitchen" \
       org.opencontainers.image.url="https://github.com/XqFeng-Josie/VoxKitchen" \
       org.opencontainers.image.documentation="https://github.com/XqFeng-Josie/VoxKitchen/blob/main/docs/docker-build.md" \
@@ -407,9 +431,9 @@ RUN /opt/voxkitchen/envs/core/bin/python -m voxkitchen.runtime.merge_schemas \
         /opt/voxkitchen/schemas_diarize.json \
         --schemas-out /opt/voxkitchen/op_schemas.json \
         --env-map-out /opt/voxkitchen/op_env_map.json
-RUN /opt/voxkitchen/envs/core/bin/vkit doctor --expect core
-RUN /opt/voxkitchen/envs/diarize/bin/vkit doctor --expect diarize
-RUN chmod -R a+rX /opt/voxkitchen && chmod -R a+rwX /opt/voxkitchen/model_cache
+RUN /opt/voxkitchen/envs/core/bin/vkit doctor --expect core --check-imports
+RUN /opt/voxkitchen/envs/diarize/bin/vkit doctor --expect diarize --check-imports
+RUN find /opt/voxkitchen ! -type l ! -perm -a+rX -exec chmod a+rX {} +
 LABEL org.opencontainers.image.source="https://github.com/XqFeng-Josie/VoxKitchen" \
       org.opencontainers.image.url="https://github.com/XqFeng-Josie/VoxKitchen" \
       org.opencontainers.image.documentation="https://github.com/XqFeng-Josie/VoxKitchen/blob/main/docs/docker-build.md" \
@@ -428,9 +452,9 @@ RUN /opt/voxkitchen/envs/core/bin/python -m voxkitchen.runtime.merge_schemas \
         /opt/voxkitchen/schemas_tts.json \
         --schemas-out /opt/voxkitchen/op_schemas.json \
         --env-map-out /opt/voxkitchen/op_env_map.json
-RUN /opt/voxkitchen/envs/core/bin/vkit doctor --expect core
-RUN /opt/voxkitchen/envs/tts/bin/vkit  doctor --expect tts
-RUN chmod -R a+rX /opt/voxkitchen && chmod -R a+rwX /opt/voxkitchen/model_cache
+RUN /opt/voxkitchen/envs/core/bin/vkit doctor --expect core --check-imports
+RUN /opt/voxkitchen/envs/tts/bin/vkit  doctor --expect tts --check-imports
+RUN find /opt/voxkitchen ! -type l ! -perm -a+rX -exec chmod a+rX {} +
 LABEL org.opencontainers.image.source="https://github.com/XqFeng-Josie/VoxKitchen" \
       org.opencontainers.image.url="https://github.com/XqFeng-Josie/VoxKitchen" \
       org.opencontainers.image.documentation="https://github.com/XqFeng-Josie/VoxKitchen/blob/main/docs/docker-build.md" \
@@ -449,9 +473,9 @@ RUN /opt/voxkitchen/envs/core/bin/python -m voxkitchen.runtime.merge_schemas \
         /opt/voxkitchen/schemas_fish-speech.json \
         --schemas-out /opt/voxkitchen/op_schemas.json \
         --env-map-out /opt/voxkitchen/op_env_map.json
-RUN /opt/voxkitchen/envs/core/bin/vkit doctor --expect core
-RUN /opt/voxkitchen/envs/fish-speech/bin/vkit doctor --expect fish-speech
-RUN chmod -R a+rX /opt/voxkitchen && chmod -R a+rwX /opt/voxkitchen/model_cache
+RUN /opt/voxkitchen/envs/core/bin/vkit doctor --expect core --check-imports
+RUN /opt/voxkitchen/envs/fish-speech/bin/vkit doctor --expect fish-speech --check-imports
+RUN find /opt/voxkitchen ! -type l ! -perm -a+rX -exec chmod a+rX {} +
 LABEL org.opencontainers.image.source="https://github.com/XqFeng-Josie/VoxKitchen" \
       org.opencontainers.image.url="https://github.com/XqFeng-Josie/VoxKitchen" \
       org.opencontainers.image.documentation="https://github.com/XqFeng-Josie/VoxKitchen/blob/main/docs/docker-build.md" \
@@ -500,13 +524,13 @@ RUN /opt/voxkitchen/envs/core/bin/python -m voxkitchen.runtime.merge_schemas \
         --schemas-out /opt/voxkitchen/op_schemas.json \
         --env-map-out /opt/voxkitchen/op_env_map.json
 
-RUN /opt/voxkitchen/envs/core/bin/vkit doctor --expect core
-RUN /opt/voxkitchen/envs/asr/bin/vkit  doctor --expect asr
-RUN /opt/voxkitchen/envs/diarize/bin/vkit doctor --expect diarize
-RUN /opt/voxkitchen/envs/tts/bin/vkit  doctor --expect tts
-RUN /opt/voxkitchen/envs/fish-speech/bin/vkit doctor --expect fish-speech
+RUN /opt/voxkitchen/envs/core/bin/vkit doctor --expect core --check-imports
+RUN /opt/voxkitchen/envs/asr/bin/vkit  doctor --expect asr --check-imports
+RUN /opt/voxkitchen/envs/diarize/bin/vkit doctor --expect diarize --check-imports
+RUN /opt/voxkitchen/envs/tts/bin/vkit  doctor --expect tts --check-imports
+RUN /opt/voxkitchen/envs/fish-speech/bin/vkit doctor --expect fish-speech --check-imports
 
-RUN chmod -R a+rX /opt/voxkitchen && chmod -R a+rwX /opt/voxkitchen/model_cache
+RUN find /opt/voxkitchen ! -type l ! -perm -a+rX -exec chmod a+rX {} +
 
 LABEL org.opencontainers.image.source="https://github.com/XqFeng-Josie/VoxKitchen" \
       org.opencontainers.image.url="https://github.com/XqFeng-Josie/VoxKitchen" \

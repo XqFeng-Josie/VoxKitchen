@@ -1,0 +1,19 @@
+# scripts/sweep/pipelines/pack_finetune.yaml
+# Operator under test: pack_finetune (export CutSet in a fine-tuning project's layout).
+# Needs audio and a transcript, so it starts from the cer_wer manifest: no ASR in slim.
+version: "0.1"
+name: sweep-pack-finetune
+work_dir: /app/work/vkit-sweep/pack_finetune
+num_cpu_workers: 1
+ingest:
+  source: manifest
+  args:
+    path: /app/scripts/sweep/fixtures/manifests/cer-wer-1cut.jsonl.gz
+stages:
+  - name: target
+    op: pack_finetune
+    args:
+      target: f5-tts
+      output_dir: /app/output/vkit-sweep/finetune
+  - name: pack
+    op: pack_jsonl

@@ -123,31 +123,28 @@ order and tags each with both the rolling
 inside the image matches the release tag. See
 [`scripts/release.sh`](scripts/release.sh) for the exact loop.
 
-Before Docker build/push, the script defaults Docker client scratch paths to
-`./.docker`:
+**The images are public.** Two things keep local files out of them:
 
-- `DOCKER_CONFIG=./.docker/config`
-- `TMPDIR=./.docker/tmp`
-- `BUILDX_CONFIG=./.docker/buildx`
-- `XDG_CACHE_HOME=./.docker/cache`
+- `.dockerignore` is an allowlist. Only the paths named there enter the build.
+- `scripts/check-image.sh <image>` looks for unexpected files and credentials.
+  The release script runs it on every image and stops before pushing if it fails.
 
-Set `VKIT_DOCKER_WORK_DIR=/data2/.../.docker` to use a different base
-directory. This does not move Docker image layers; if `/var/lib/docker` is
+Docker client scratch files go to `~/.cache/voxkitchen-release`; set
+`VKIT_DOCKER_WORK_DIR` to use another directory outside the repository. This does
+not move Docker image layers; if `/var/lib/docker` is
 filling `/`, move Docker daemon `data-root` as described in
 [`docs/docker-build.md`](docs/docker-build.md).
 
 **Prerequisites**:
 
-- Logged in to GHCR with the same Docker config the release script will use:
-  `mkdir -p .docker/config && printf '%s' "$GHCR_TOKEN" | DOCKER_CONFIG="$PWD/.docker/config" docker login ghcr.io -u xqfeng-josie --password-stdin`.
-  The PAT needs `write:packages` scope (classic PAT from
-  https://github.com/settings/tokens/new).
-- HF_TOKEN in `./.env` if you want to bake pyannote into the `asr` and
-  `diarize` images (pipeline works without it, but first run will
-  download ~80 MB of pyannote weights).
+- Logged in to GHCR with your normal Docker config (`~/.docker`):
+  `printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u xqfeng-josie --password-stdin`.
+  Never log in with a `DOCKER_CONFIG` inside the repository. The PAT needs only
+  the `write:packages` scope (classic PAT from
+  https://github.com/settings/tokens/new); give it an expiry date.
 
 Build+push of all six targets on a well-provisioned machine takes
-~1-2 hours from a cold cache (latest is the bottleneck at ~123 GB).
+~1-2 hours from a cold cache (latest is the bottleneck).
 Subsequent builds reuse layer cache stored on GHCR as
 `ghcr.io/xqfeng-josie/voxkitchen:buildcache-<target>` and complete in
 minutes when only application source changes. The release script
@@ -234,7 +231,7 @@ vkit docker doctor --tag slim --expect core
 ## Why no CI for Docker publish
 
 GitHub Actions default runners have ~14 GB of free disk. Our `:asr`,
-`:tts`, `:fish-speech`, and `:latest` images are 40-123 GB each and will not fit. Full
+`:tts`, `:fish-speech`, and `:latest` images are tens of GB each and will not fit. Full
 Docker publish CI requires either self-hosted runners or GitHub's
 larger-runner add-ons.
 

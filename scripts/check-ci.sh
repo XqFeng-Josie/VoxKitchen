@@ -15,10 +15,6 @@ log "Mypy"
 mypy voxkitchen
 
 log "Pytest"
-pytest -q -m "not slow and not gpu" \
-    --cov=voxkitchen --cov-report=term-missing \
-    --deselect tests/unit/operators/pack/test_pack_huggingface.py \
-    --deselect tests/unit/operators/pack/test_pack_parquet.py \
-    --deselect tests/unit/viz/test_report.py
+pytest -q -m "not slow and not gpu" --cov=voxkitchen --cov-report=term-missing
 
 log "Local CI checks passed."

@@ -85,13 +85,18 @@ def assert_asr_nonempty(work_dir: Path, _log: str) -> tuple[bool, str]:
 
 
 def assert_tts_produces_audio(work_dir: Path, _log: str) -> tuple[bool, str]:
-    """TTS → at least one cut with audio > 0.5s."""
-    cuts = _read_final_cuts(work_dir)
-    audios = [c for c in cuts if c.recording and c.duration > 0.5]
-    if not audios:
-        return False, "no audio produced (or all < 0.5s)"
-    total = sum(c.duration for c in cuts)
-    return True, f"{len(audios)} cuts, total {total:.1f}s"
+    """TTS → audio about as long as the fixture's sentence, which takes 2 to 4 s.
+
+    An acoustic model that does not work with the installed packages often still
+    returns audio: babble that goes on until the length limit.
+    """
+    cuts = [c for c in _read_final_cuts(work_dir) if c.recording]
+    if not cuts:
+        return False, "no audio produced"
+    wrong = [f"{c.id}: {c.duration:.1f}s" for c in cuts if not 1 < c.duration < 8]
+    if wrong:
+        return False, f"implausible length: {wrong}"
+    return True, f"{len(cuts)} cuts, total {sum(c.duration for c in cuts):.1f}s"
 
 
 def assert_normalize_text_strips(work_dir: Path, _log: str) -> tuple[bool, str]:
@@ -194,6 +199,17 @@ def assert_pack_file_exists(
 # default_smoke_assertion (cuts > 0), which is sufficient for pure-transform
 # ops.
 
+
+def assert_single_speaker_clips(work_dir: Path, _log: str) -> tuple[bool, str]:
+    """The fixture's turns become one clip per speaker, without the overlap."""
+    clips = [
+        ({s.speaker for s in c.supervisions}, round(c.start, 3), round(c.start + c.duration, 3))
+        for c in _read_final_cuts(work_dir)
+    ]
+    expected = [({"sweep-turns-1__A"}, 0.0, 2.8), ({"sweep-turns-1__B"}, 3.0, 5.0)]
+    return clips == expected, f"clips: {clips}"
+
+
 ASSERTIONS: dict[str, Callable[[Path, str], tuple[bool, str]]] = {
     # Audio
     "resample": assert_resample_target_sr,
@@ -245,10 +261,14 @@ ASSERTIONS: dict[str, Callable[[Path, str], tuple[bool, str]]] = {
     "whisper_langid": default_smoke_assertion,
     "whisper_openai_asr": assert_asr_nonempty,
     "whisperx_asr": assert_asr_nonempty,
+    # Segmentation of diarized audio
+    "speaker_segment": assert_single_speaker_clips,
     # Pack
+    "pack_finetune": default_smoke_assertion,
     "pack_huggingface": default_smoke_assertion,
     "pack_jsonl": assert_pack_file_exists("00_target"),
     "pack_kaldi": default_smoke_assertion,
+    "pack_lhotse": default_smoke_assertion,
     "pack_manifest": assert_pack_file_exists("00_target"),
     "pack_parquet": default_smoke_assertion,
     "pack_webdataset": default_smoke_assertion,

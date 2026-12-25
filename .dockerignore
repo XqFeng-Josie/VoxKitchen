@@ -1,25 +1,26 @@
-__pycache__/
-*.py[cod]
-*.egg-info/
-build/
-dist/
-.git/
-.github/
-.venv/
-venv/
-.mypy_cache/
-.ruff_cache/
-.pytest_cache/
-.coverage
-htmlcov/
-work/
-work_dir/
-demo/
-# src/ is a stray parallel checkout in this repo; keep it out of builds.
-src/
-.env
-.env.*
-.DS_Store
-.idea/
-.vscode/
-*.swp
+# Allowlist: only what the image needs enters the build context.
+#
+# Published images are public, and a denylist misses whatever nobody thought
+# of. Images up to 0.3.1 shipped the maintainer's local files, including
+# .docker/config/config.json with a registry token. Add paths here deliberately.
+*
+
+!pyproject.toml
+!README.md
+!LICENSE
+!docker/constraints/
+!voxkitchen/
+!scripts/
+!examples/
+
+# Never, even inside the directories above
+**/__pycache__/
+**/*.py[cod]
+**/.env
+**/.env.*
+**/.docker/
+**/.claude/
+**/.DS_Store
+scripts/sweep/fixtures/
+scripts/sweep/reports/
+scripts/sweep/last-run.md

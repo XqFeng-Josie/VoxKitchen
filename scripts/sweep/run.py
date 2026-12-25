@@ -1,8 +1,7 @@
 """Operator sweep driver — run every registered operator through its
 canonical Docker image and report PASS/FAIL/SKIP per op.
 
-See ``docs/superpowers/specs/2026-06-02-operator-sweep-design.md`` for the
-design and behaviour contract.
+See ``scripts/sweep/README.md`` for usage.
 """
 
 from __future__ import annotations
@@ -19,6 +18,7 @@ import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT))  # so `scripts.sweep` imports without an editable install
 PIPELINES_DIR = REPO_ROOT / "scripts" / "sweep" / "pipelines"
 FIXTURES_DIR = REPO_ROOT / "scripts" / "sweep" / "fixtures"
 # vkit docker run always mounts CWD/work → /app/work inside the container.

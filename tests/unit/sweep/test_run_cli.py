@@ -1,5 +1,6 @@
 """Tests for the sweep driver's CLI behaviour (without real docker calls)."""
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -34,7 +35,7 @@ def test_run_cli_missing_yaml_for_op_exits_nonzero() -> None:
     import subprocess
 
     result = subprocess.run(
-        ["python", "scripts/sweep/run.py", "--op", "no_such_op_no_yaml", "--no-pull"],
+        [sys.executable, "scripts/sweep/run.py", "--op", "no_such_op_no_yaml", "--no-pull"],
         capture_output=True,
         text=True,
         cwd=str(Path(__file__).resolve().parents[3]),

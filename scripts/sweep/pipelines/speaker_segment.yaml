@@ -1,0 +1,20 @@
+# scripts/sweep/pipelines/speaker_segment.yaml
+# Operator under test: speaker_segment (cut diarized audio into single-speaker clips).
+# The speaker turns come from the fixture manifests/speaker-turns-1cut.jsonl.gz, so
+# this runs in slim: chaining pyannote_diarize (diarize image only) would mis-route.
+version: "0.1"
+name: sweep-speaker-segment
+work_dir: /app/work/vkit-sweep/speaker_segment
+num_cpu_workers: 1
+ingest:
+  source: manifest
+  args:
+    path: /app/scripts/sweep/fixtures/manifests/speaker-turns-1cut.jsonl.gz
+stages:
+  - name: target
+    op: speaker_segment
+    args:
+      min_duration: 1.0
+      max_duration: 3.0
+  - name: pack
+    op: pack_jsonl

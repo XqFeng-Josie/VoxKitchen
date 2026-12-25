@@ -80,12 +80,19 @@ write_release_notes() {
 }
 
 configure_docker_workspace() {
-    DOCKER_WORK_DIR="${VKIT_DOCKER_WORK_DIR:-$PWD/.docker}"
-    DOCKER_CONFIG="${DOCKER_CONFIG:-$DOCKER_WORK_DIR/config}"
+    # Keep this outside the repository: the repository is the build context, and
+    # images up to 0.3.1 published the registry login that used to be stored here.
+    DOCKER_WORK_DIR="${VKIT_DOCKER_WORK_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/voxkitchen-release}"
+    DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"
     TMPDIR="${TMPDIR:-$DOCKER_WORK_DIR/tmp}"
     BUILDX_CONFIG="${BUILDX_CONFIG:-$DOCKER_WORK_DIR/buildx}"
     XDG_CACHE_HOME="${XDG_CACHE_HOME:-$DOCKER_WORK_DIR/cache}"
     export DOCKER_WORK_DIR DOCKER_CONFIG TMPDIR BUILDX_CONFIG XDG_CACHE_HOME
+
+    # Python instead of `realpath -m`, which macOS does not have.
+    case "$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$DOCKER_CONFIG")/" in
+        "$(pwd -P)"/*) die "DOCKER_CONFIG ($DOCKER_CONFIG) is inside the build context; move it out of the repository." ;;
+    esac
 
     mkdir -p "$DOCKER_CONFIG" "$TMPDIR" "$BUILDX_CONFIG" "$XDG_CACHE_HOME"
 }
@@ -207,6 +214,13 @@ fi
 configure_docker_workspace
 ensure_buildx_builder
 
+# Build from a clean export of HEAD, not from the working tree: untracked and
+# git-ignored files must not be published, and both builds below must see the
+# same files.
+BUILD_CONTEXT="$(mktemp -d "$DOCKER_WORK_DIR/context.XXXXXX")"
+trap 'rm -rf "$BUILD_CONTEXT"' EXIT
+git archive HEAD | tar -x -C "$BUILD_CONTEXT"
+
 log "Docker build + push ${#TARGETS[@]} targets"
 echo "   targets: ${TARGETS[*]}"
 echo "   rolling tag:  ${GHCR_IMAGE}:<target>"
@@ -222,23 +236,28 @@ echo "   note: first build is full (~1-2 h for all six); subsequent builds pull 
 confirm "build and push now?"
 
 for target in "${TARGETS[@]}"; do
+    base_args=()
+    if [[ "$target" == slim ]]; then
+        base_args=(--build-arg "BASE_IMAGE=python:3.11-slim-bookworm")
+    fi
+
+    # Two steps on purpose: the registry cache is public too, so nothing is
+    # pushed (image or cache) until the built image has passed the check.
     log "[$target] building (with registry layer cache)"
     # --load brings the built image into the local daemon so the existing
-    # docker tag/push flow below keeps working unchanged. cache-to mode=max
-    # uploads every intermediate layer (not just the final stage), so the
-    # next build of any target that shares core-env / asr-env / ... can hit
-    # them. The buildcache-<target> tag is GHCR metadata only — it carries
-    # layer descriptors, not a runnable image.
-    docker buildx build \
-        --builder "$BUILDX_BUILDER" \
-        --build-arg "VOXKITCHEN_VERSION=${VERSION}" \
-        --target "$target" \
-        --cache-from "type=registry,ref=${GHCR_IMAGE}:buildcache-${target}" \
-        --cache-to   "type=registry,ref=${GHCR_IMAGE}:buildcache-${target},mode=max" \
-        --load \
-        -f docker/Dockerfile \
-        -t "voxkitchen:$target" \
-        .
+    # docker tag/push flow below keeps working unchanged.
+    build=(docker buildx build
+        --builder "$BUILDX_BUILDER"
+        --build-arg "VOXKITCHEN_VERSION=${VERSION}"
+        ${base_args[@]+"${base_args[@]}"}
+        --target "$target"
+        --cache-from "type=registry,ref=${GHCR_IMAGE}:buildcache-${target}"
+        -f "$BUILD_CONTEXT/docker/Dockerfile")
+    "${build[@]}" --load -t "voxkitchen:$target" "$BUILD_CONTEXT"
+
+    log "[$target] checking the image for local files and credentials"
+    scripts/check-image.sh "voxkitchen:$target" \
+        || die "voxkitchen:$target contains files that must not be published; nothing was pushed for it."
 
     log "[$target] tagging"
     docker tag "voxkitchen:$target" "${GHCR_IMAGE}:${target}"
@@ -247,6 +266,15 @@ for target in "${TARGETS[@]}"; do
     log "[$target] pushing"
     docker push "${GHCR_IMAGE}:${target}"
     docker push "${GHCR_IMAGE}:${target}-${VERSION}"
+
+    # mode=max uploads every intermediate layer (not just the final stage), so
+    # the next build of any target that shares core-env / asr-env / ... can hit
+    # them. The buildcache-<target> tag carries layer descriptors, not a
+    # runnable image. The build itself is fully cached at this point.
+    log "[$target] refreshing the layer cache"
+    "${build[@]}" \
+        --cache-to "type=registry,ref=${GHCR_IMAGE}:buildcache-${target},mode=max" \
+        --output type=cacheonly "$BUILD_CONTEXT"
 done
 
 # ---------------------------------------------------------------------------

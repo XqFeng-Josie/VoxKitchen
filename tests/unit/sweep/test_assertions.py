@@ -282,3 +282,12 @@ def test_read_final_cuts_logs_warning_on_corrupt_manifest(
     assert matching, f"expected a WARNING from scripts.sweep.assertions, got: {caplog.records}"
     msg = str(matching[0].getMessage())
     assert str(bad) in msg or "cuts.jsonl.gz" in msg
+
+
+@pytest.mark.parametrize(("seconds", "ok"), [(3.1, True), (0.3, False), (11.2, False)])
+def test_tts_audio_has_a_plausible_length(tmp_path: Path, seconds: float, ok: bool) -> None:
+    """Regression: CosyVoice babbled for 11.2 s, and the check passed."""
+    from scripts.sweep.assertions import assert_tts_produces_audio
+
+    _write_pack_stage(tmp_path, cuts=[_make_cut(duration=seconds)])
+    assert assert_tts_produces_audio(tmp_path, "")[0] is ok

@@ -21,7 +21,8 @@ jobs:
           python-version: "3.11"
 
       - name: Install ruff
-        run: pip install ruff
+        # Same range as the dev extra in pyproject.toml.
+        run: pip install "ruff>=0.15.15,<0.16"
 
       - name: Ruff lint
         run: ruff check voxkitchen tests
@@ -62,22 +63,43 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-          pip install pytest pytest-cov scipy
-          # Install the core-cluster extras — all mutually compatible via
-          # the env_resolver EXTRA_TO_ENV mapping. This mirrors what the
-          # `:slim` Docker image installs, so CI coverage reflects slim's
-          # runtime capabilities.
-          pip install -e ".[audio,segment,quality,pack,pitch,dnsmos,classify,enhance,viz]"
+          # Exactly what CONTRIBUTING.md tells contributors to run.
+          pip install -e ".[dev]"
 
       - name: Pytest
-        # Skip pack_huggingface / pack_parquet tests that need datasets / pyarrow
-        # (not in the core cluster); skip viz tests that need plotly.
+        run: pytest -v -m "not slow and not gpu" --cov=voxkitchen --cov-report=term-missing
+
+  # What a new user does first: install the wheel with no extras and run the
+  # demo. Nothing else may be needed (no Docker, no torch, no system packages).
+  quickstart:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Build and install the wheel
         run: |
-          pytest -v -m "not slow and not gpu" \
-            --cov=voxkitchen --cov-report=term-missing \
-            --deselect tests/unit/operators/pack/test_pack_huggingface.py \
-            --deselect tests/unit/operators/pack/test_pack_parquet.py \
-            --deselect tests/unit/viz/test_report.py
+          python -m pip install build
+          python -m build
+          python -m pip install dist/*.whl
+
+      - name: Run the demo outside the repository
+        working-directory: ${{ runner.temp }}
+        run: |
+          vkit --version
+          vkit demo
+          test -s voxkitchen-demo/work/report.html
+          test -s voxkitchen-demo/work/06_pack/manifest.jsonl
 
   typecheck:
     runs-on: ubuntu-latest
@@ -95,8 +117,8 @@ jobs:
         env:
           SETUPTOOLS_SCM_PRETEND_VERSION_FOR_VOXKITCHEN: "0.0.0.dev0"
         run: |
-          pip install mypy pydantic pyyaml typer rich soundfile tqdm numpy ffmpeg-python pyloudnorm jsonschema
-          pip install -e . --no-deps
+          pip install "mypy>=1.8,<3"
+          pip install -e .
 
       - name: Mypy
         run: mypy voxkitchen

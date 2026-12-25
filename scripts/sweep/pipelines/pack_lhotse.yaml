@@ -1,0 +1,17 @@
+# scripts/sweep/pipelines/pack_lhotse.yaml
+# Operator under test: pack_lhotse (export CutSet as Lhotse manifests).
+version: "0.1"
+name: sweep-pack-lhotse
+work_dir: /app/work/vkit-sweep/pack_lhotse
+num_cpu_workers: 1
+ingest:
+  source: dir
+  args:
+    root: /app/scripts/sweep/fixtures/audio
+stages:
+  - name: target
+    op: pack_lhotse
+    args:
+      output_dir: /app/output/vkit-sweep/lhotse
+  - name: pack
+    op: pack_jsonl

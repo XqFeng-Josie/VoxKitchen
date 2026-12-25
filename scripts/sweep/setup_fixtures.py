@@ -13,6 +13,7 @@ Outputs (gitignored, regenerated each --setup):
 - ``manifests/text-en-1cut.jsonl.gz`` — 1-cut text manifest for English TTS sweep
 - ``manifests/text-zh-1cut.jsonl.gz`` — 1-cut text manifest for Chinese TTS sweep
 - ``manifests/cer-wer-1cut.jsonl.gz`` — 1 audio cut with supervisions.text + custom.reference_text
+- ``manifests/speaker-turns-1cut.jsonl.gz`` — 1 audio cut with hand-made speaker turns that overlap
 - ``manifests/text-markup-1cut.jsonl.gz`` — 1-cut text manifest with SenseVoice markup tags + double space for normalize_text sweep
 - ``embeddings/ref-speaker.npy`` — 192-dim unit vector as reference speaker embedding
 """
@@ -54,6 +55,7 @@ def generate_fixtures(*, repo_root: Path, fixtures_dir: Path) -> None:
     _make_synthetic_rir(rir_dir)
     _make_text_manifests(manifests_dir)
     _make_cer_wer_manifest(manifests_dir)
+    _make_speaker_turns_manifest(manifests_dir)
     _make_ref_speaker_embedding(embeddings_dir)
     _make_zh_subdir(repo_root, audio_dir)
 
@@ -205,6 +207,62 @@ def _write_text_manifest(path: Path, *, cut_id: str, text: str) -> None:
     # contract in the module docstring.
     with (
         open(path, "wb") as raw,
+        gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz,
+        io.TextIOWrapper(gz, encoding="utf-8") as f,
+    ):
+        f.write(json.dumps(header, sort_keys=True) + "\n")
+        f.write(json.dumps(cut, sort_keys=True) + "\n")
+
+
+def _make_speaker_turns_manifest(manifests_dir: Path) -> None:
+    """``tiny-english.wav`` with hand-made speaker turns, for speaker_segment.
+
+    A speaks 0-2 s and 2.2-3 s, B talks over the end from 2.8 s and goes on
+    alone. Expected clips: A 0-2.8 s and B 3-5 s.
+    """
+    fixed_ts = datetime(2026, 1, 1, tzinfo=timezone.utc).isoformat().replace("+00:00", "Z")
+    origin = {
+        "created_at": fixed_ts,
+        "pipeline_run_id": "sweep-fixture",
+        "stage_name": "ingest",
+    }
+    header = {"__type__": "voxkitchen.header", "schema_version": "0.1", **origin}
+    cut_id = "sweep-turns-1"
+    turns = [("A", 0.0, 2.0), ("A", 2.2, 0.8), ("B", 2.8, 2.2)]
+    cut = {
+        "__type__": "cut",
+        "id": cut_id,
+        "recording_id": cut_id,
+        "start": 0.0,
+        "duration": 5.0,
+        "recording": {
+            "id": cut_id,
+            "sampling_rate": 16000,
+            "num_samples": 80000,
+            "duration": 5.0,
+            "num_channels": 1,
+            "sources": [
+                {
+                    "type": "file",
+                    "channels": [0],
+                    "source": "/app/scripts/sweep/fixtures/audio/tiny-english.wav",
+                }
+            ],
+        },
+        "supervisions": [
+            {
+                "id": f"turn{i}",
+                "recording_id": cut_id,
+                "start": start,
+                "duration": duration,
+                "speaker": f"{cut_id}__{speaker}",
+            }
+            for i, (speaker, start, duration) in enumerate(turns)
+        ],
+        "provenance": {"source_cut_id": None, "generated_by": "sweep-fixture", **origin},
+    }
+    with (
+        open(manifests_dir / "speaker-turns-1cut.jsonl.gz", "wb") as raw,
         gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz,
         io.TextIOWrapper(gz, encoding="utf-8") as f,
     ):
