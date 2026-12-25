@@ -69,9 +69,11 @@
             "mel_extract",
             "noise_augment",
             "normalize_text",
+            "pack_finetune",
             "pack_huggingface",
             "pack_jsonl",
             "pack_kaldi",
+            "pack_lhotse",
             "pack_manifest",
             "pack_parquet",
             "pack_webdataset",
@@ -87,6 +89,7 @@
             "silero_vad",
             "snr_estimate",
             "speaker_embed",
+            "speaker_segment",
             "speaker_similarity",
             "speech_enhance",
             "speechbrain_langid",
@@ -103,7 +106,7 @@
             "whisper_openai_asr",
             "whisperx_asr"
           ],
-          "description": "Name of one of the 52 registered operators. Run `vkit operators` for a categorized list, or `vkit operators search <kw>` to find one by keyword."
+          "description": "Name of one of the 55 registered operators. Run `vkit operators` for a categorized list, or `vkit operators search <kw>` to find one by keyword."
         },
         "args": {
           "additionalProperties": true,

@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Docker-first speech data pipelines for clean, inspectable training datasets">
+        <meta name="description" content="Declarative speech data pipelines for clean, inspectable training datasets">
       
       
       
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/voxkitchen_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -607,6 +607,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/finetuning-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fine-tuning Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/operator-plugins/" class="md-nav__link">
         
   
@@ -884,10 +912,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#vkit-run-container-entrypoint" class="md-nav__link">
+  <a href="#vkit-demo" class="md-nav__link">
     <span class="md-ellipsis">
       
-        vkit run (container entrypoint)
+        vkit demo
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vkit-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        vkit run
       
     </span>
   </a>
@@ -1402,10 +1441,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#vkit-run-container-entrypoint" class="md-nav__link">
+  <a href="#vkit-demo" class="md-nav__link">
     <span class="md-ellipsis">
       
-        vkit run (container entrypoint)
+        vkit demo
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vkit-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        vkit run
       
     </span>
   </a>
@@ -1682,14 +1732,23 @@ vkit<span class="w"> </span>init<span class="w"> </span>--list-templates<span cl
 </tr>
 </tbody>
 </table>
-<h3 id="vkit-run-container-entrypoint"><code>vkit run</code> (container entrypoint)</h3>
-<p>Execute a pipeline in the current Python environment. This is the
-container entrypoint used by VoxKitchen images. Most host users should use
-<code>vkit docker run &lt;yaml&gt;</code>, which supplies the runtime image and Docker mounts.</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># Host usage; these flags are forwarded to the image entrypoint:</span>
+<h3 id="vkit-demo"><code>vkit demo</code></h3>
+<p>Create a small project with bundled audio and run it. Works on the base install:
+no Docker, no GPU, no downloads.</p>
+<div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>demo<span class="w">                 </span><span class="c1"># Creates ./voxkitchen-demo</span>
+vkit<span class="w"> </span>demo<span class="w"> </span>my-first-run<span class="w">    </span><span class="c1"># Or pick a directory</span>
+</code></pre></div>
+<h3 id="vkit-run"><code>vkit run</code></h3>
+<p>Execute a pipeline in the current Python environment. Before anything runs, it
+checks that the packages each operator needs are installed, and otherwise prints
+the <code>vkit docker run</code> and <code>pip install</code> commands that would fix it. The VoxKitchen
+images use the same command as their entrypoint, so all flags below also work with
+<code>vkit docker run</code>.</p>
+<div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w">                                  </span><span class="c1"># This environment</span>
 vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w">                           </span><span class="c1"># Run full pipeline</span>
 vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--dry-run<span class="w">                 </span><span class="c1"># Validate only</span>
-vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--resume-from<span class="w"> </span>vad<span class="w">         </span><span class="c1"># Resume from a stage</span>
+vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--resume<span class="w">                  </span><span class="c1"># Continue the latest run</span>
+vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--resume-from<span class="w"> </span>vad<span class="w">         </span><span class="c1"># Re-run from a stage</span>
 vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--stop-at<span class="w"> </span>asr<span class="w">             </span><span class="c1"># Stop after a stage</span>
 vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--keep-intermediates<span class="w">      </span><span class="c1"># Keep derived audio</span>
 vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--num-gpus<span class="w"> </span><span class="m">2</span><span class="w">              </span><span class="c1"># Override GPU count</span>
@@ -1713,8 +1772,12 @@ vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </
 <td>Skip the static field-contract pre-flight checks.</td>
 </tr>
 <tr>
+<td><code>--resume</code></td>
+<td>Continue the most recent run of this pipeline instead of starting a new one.</td>
+</tr>
+<tr>
 <td><code>--resume-from STAGE</code></td>
-<td>Force-resume from <code>STAGE</code> regardless of existing checkpoints.</td>
+<td>Re-run from <code>STAGE</code>, reusing the checkpoints before it.</td>
 </tr>
 <tr>
 <td><code>--stop-at STAGE</code></td>
@@ -1753,7 +1816,7 @@ a newly-added operator). Errors abort with exit 1 before any container runs.</p>
 <p>Pydantic config errors are rendered as a short bullet list rather than the
 raw multi-line dump; <code>extra_forbidden</code> errors get a <code>did you mean</code> hint
 from stdlib <code>difflib</code> when one of the operator's known fields is close enough:</p>
-<div class="highlight"><pre><span></span><code>error: stage &#39;q&#39;: invalid args:
+<div class="highlight"><pre><span></span><code>error: stage 'q': invalid args:
   • missing required arg: conditions
   • unknown arg: target_channel  (did you mean: target_channels?)
 </code></pre></div>
@@ -1772,11 +1835,11 @@ a clear "contract not available" note. Pure presentation — no validation,
 no execution.</p>
 <h3 id="vkit-download-current-env-helper"><code>vkit download</code> (current-env helper)</h3>
 <p>Download a dataset using its recipe in the current environment. For the
-Docker-first user path, use <code>vkit docker download</code> so recipe-specific
+usual path, use <code>vkit docker download</code> so recipe-specific
 dependencies come from the image.</p>
 <div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>download<span class="w"> </span>--tag<span class="w"> </span>slim<span class="w"> </span>librispeech<span class="w"> </span>--root<span class="w"> </span>./data/librispeech<span class="w"> </span>--subsets<span class="w"> </span>dev-clean,test-clean
 vkit<span class="w"> </span>docker<span class="w"> </span>download<span class="w"> </span>--tag<span class="w"> </span>slim<span class="w"> </span>aishell<span class="w"> </span>--root<span class="w"> </span>./data/aishell
-vkit<span class="w"> </span>docker<span class="w"> </span>download<span class="w"> </span>--tag<span class="w"> </span>slim<span class="w"> </span>fleurs<span class="w"> </span>--root<span class="w"> </span>./data/fleurs<span class="w"> </span>--subsets<span class="w"> </span>en_us,zh_cn
+vkit<span class="w"> </span>docker<span class="w"> </span>download<span class="w"> </span>--tag<span class="w"> </span>slim<span class="w"> </span>fleurs<span class="w"> </span>--root<span class="w"> </span>./data/fleurs<span class="w"> </span>--subsets<span class="w"> </span>en_us,cmn_hans_cn
 </code></pre></div>
 <table>
 <thead>
@@ -1856,7 +1919,7 @@ vkit<span class="w"> </span>ingest<span class="w"> </span>--source<span class="w
 <div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>inspect<span class="w"> </span>cuts<span class="w">   </span>work/01_pack/cuts.jsonl.gz<span class="w">    </span><span class="c1"># CutSet statistics</span>
 vkit<span class="w"> </span>inspect<span class="w"> </span>run<span class="w">    </span>work/<span class="w">                          </span><span class="c1"># Per-stage summary + timing</span>
 vkit<span class="w"> </span>inspect<span class="w"> </span>trace<span class="w">  </span>utt-001<span class="w"> </span>--in<span class="w"> </span>work/<span class="w">             </span><span class="c1"># Provenance chain for one cut</span>
-vkit<span class="w"> </span>inspect<span class="w"> </span>errors<span class="w"> </span>work/<span class="w">                          </span><span class="c1"># Per-stage error entries</span>
+vkit<span class="w"> </span>inspect<span class="w"> </span>errors<span class="w"> </span>work/<span class="w">                          </span><span class="c1"># Per-stage errors of the latest run</span>
 </code></pre></div>
 <table>
 <thead>
@@ -1893,7 +1956,7 @@ vkit<span class="w"> </span>inspect<span class="w"> </span>errors<span class="w"
 <p>List and inspect operators.</p>
 <div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>operators<span class="w">                       </span><span class="c1"># List all operators (grouped by category)</span>
 vkit<span class="w"> </span>operators<span class="w"> </span>--category<span class="w"> </span>quality<span class="w">    </span><span class="c1"># List only operators in one category</span>
-vkit<span class="w"> </span>operators<span class="w"> </span>search<span class="w"> </span>noise<span class="w">          </span><span class="c1"># Find operators whose name or description matches &quot;noise&quot;</span>
+vkit<span class="w"> </span>operators<span class="w"> </span>search<span class="w"> </span>noise<span class="w">          </span><span class="c1"># Find operators whose name or description matches "noise"</span>
 vkit<span class="w"> </span>operators<span class="w"> </span>show<span class="w"> </span>silero_vad<span class="w">       </span><span class="c1"># Show config fields + YAML example for an operator</span>
 </code></pre></div>
 <p><code>search</code> matches case-insensitively against the operator name and the first
@@ -1934,7 +1997,7 @@ vkit<span class="w"> </span>datasets<span class="w"> </span>--task<span class="w
 vkit<span class="w"> </span>datasets<span class="w"> </span>--recipe-only<span class="w">                  </span><span class="c1"># only downloadable-via-VoxKitchen</span>
 vkit<span class="w"> </span>datasets<span class="w"> </span>--query<span class="w"> </span>libri<span class="w">                  </span><span class="c1"># substring across id/name/summary</span>
 vkit<span class="w"> </span>datasets<span class="w"> </span>show<span class="w"> </span>librispeech<span class="w">               </span><span class="c1"># full record (one entry)</span>
-vkit<span class="w"> </span>datasets<span class="w"> </span>search<span class="w"> </span><span class="s1">&#39;code-switch&#39;</span><span class="w">           </span><span class="c1"># substring search across all fields</span>
+vkit<span class="w"> </span>datasets<span class="w"> </span>search<span class="w"> </span><span class="s1">'code-switch'</span><span class="w">           </span><span class="c1"># substring search across all fields</span>
 </code></pre></div>
 <table>
 <thead>
@@ -1971,6 +2034,7 @@ panel surfaces the exact <code>vkit docker download</code> invocation.</p>
 <div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>doctor<span class="w">                          </span><span class="c1"># Single-env report (dev install or :slim image)</span>
 vkit<span class="w"> </span>doctor<span class="w"> </span>--expect<span class="w"> </span>core<span class="w">            </span><span class="c1"># Assert core-env expected operators are importable</span>
 vkit<span class="w"> </span>doctor<span class="w"> </span>--expect<span class="w"> </span>asr<span class="w">             </span><span class="c1"># Asserts for :asr image</span>
+vkit<span class="w"> </span>doctor<span class="w"> </span>--expect<span class="w"> </span>asr<span class="w"> </span>--check-imports<span class="w">   </span><span class="c1"># Also import the packages they need (slow)</span>
 vkit<span class="w"> </span>doctor<span class="w"> </span>--json<span class="w">                   </span><span class="c1"># Machine-readable output on stdout</span>
 </code></pre></div>
 <table>
@@ -2051,7 +2115,7 @@ vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </
 <td>Extra host path to bind read-only. Repeatable.</td>
 </tr>
 <tr>
-<td><code>--dry-run</code>, <code>--no-preflight</code>, <code>--resume-from</code>, <code>--stop-at</code>, <code>--num-gpus</code>, <code>--num-workers</code>, <code>--work-dir</code>, <code>--keep-intermediates</code></td>
+<td><code>--dry-run</code>, <code>--no-preflight</code>, <code>--resume</code>, <code>--resume-from</code>, <code>--stop-at</code>, <code>--num-gpus</code>, <code>--num-workers</code>, <code>--work-dir</code>, <code>--keep-intermediates</code></td>
 <td>—</td>
 <td>Pipeline options forwarded to the image entrypoint.</td>
 </tr>
@@ -2075,7 +2139,7 @@ vkit<span class="w"> </span>docker<span class="w"> </span>doctor<span class="w">
 <p>Download a dataset inside the container. The wrapper creates and mounts
 <code>./data</code>, so roots under <code>./data/...</code> are written back to the host.</p>
 <div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>download<span class="w"> </span>--tag<span class="w"> </span>slim<span class="w"> </span>librispeech<span class="w"> </span>--root<span class="w"> </span>./data/librispeech<span class="w"> </span>--subsets<span class="w"> </span>dev-clean
-vkit<span class="w"> </span>docker<span class="w"> </span>download<span class="w"> </span>--tag<span class="w"> </span>slim<span class="w"> </span>fleurs<span class="w"> </span>--root<span class="w"> </span>./data/fleurs<span class="w"> </span>--subsets<span class="w"> </span>en_us,zh_cn
+vkit<span class="w"> </span>docker<span class="w"> </span>download<span class="w"> </span>--tag<span class="w"> </span>slim<span class="w"> </span>fleurs<span class="w"> </span>--root<span class="w"> </span>./data/fleurs<span class="w"> </span>--subsets<span class="w"> </span>en_us,cmn_hans_cn
 </code></pre></div>
 <h4 id="vkit-docker-build-target"><code>vkit docker build [target]</code></h4>
 <p>Build a local Docker image from <code>docker/Dockerfile</code> (wraps <code>docker build</code>).</p>
@@ -2107,7 +2171,7 @@ vkit<span class="w"> </span>docker<span class="w"> </span>build<span class="w"> 
 <tr>
 <td><code>--hf-token / --no-hf-token</code></td>
 <td><code>--hf-token</code></td>
-<td>Pass <code>HF_TOKEN</code> from <code>./.env</code> as a build arg so pyannote is baked into the image.</td>
+<td>Pass <code>HF_TOKEN</code> from <code>./.env</code> as a build secret, so that pyannote is baked into the image. The token itself is not stored in it.</td>
 </tr>
 </tbody>
 </table>
@@ -2135,8 +2199,7 @@ vkit<span class="w"> </span>docker<span class="w"> </span>shell<span class="w"> 
 <p>Launch an interactive Gradio panel to explore a CutSet.</p>
 <div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>viz<span class="w"> </span>work/01_pack/cuts.jsonl.gz<span class="w"> </span>--port<span class="w"> </span><span class="m">7860</span>
 </code></pre></div>
-<p><code>vkit viz</code> is an optional local developer UI; it is separate from the
-Docker-first pipeline execution path.</p>
+<p><code>vkit viz</code> is an optional local UI and needs <code>pip install "voxkitchen[viz-panel]"</code>.</p>
 <h3 id="vkit-card"><code>vkit card</code></h3>
 <p>Generate a standalone, shareable HTML dataset card from a processed CutSet
 manifest. The card includes quality distributions, language/gender breakdowns,
@@ -2144,7 +2207,7 @@ a metrics summary, and sample utterances — useful for dataset documentation an
 sharing.</p>
 <div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>card<span class="w"> </span>work/01_pack/cuts.jsonl.gz
 vkit<span class="w"> </span>card<span class="w"> </span>work/01_pack/cuts.jsonl.gz<span class="w"> </span>--out<span class="w"> </span>my_dataset_card.html
-vkit<span class="w"> </span>card<span class="w"> </span>work/01_pack/cuts.jsonl.gz<span class="w"> </span>--out<span class="w"> </span>card.html<span class="w"> </span>--title<span class="w"> </span><span class="s2">&quot;My Dataset&quot;</span><span class="w"> </span>--description<span class="w"> </span><span class="s2">&quot;ASR training set&quot;</span>
+vkit<span class="w"> </span>card<span class="w"> </span>work/01_pack/cuts.jsonl.gz<span class="w"> </span>--out<span class="w"> </span>card.html<span class="w"> </span>--title<span class="w"> </span><span class="s2">"My Dataset"</span><span class="w"> </span>--description<span class="w"> </span><span class="s2">"ASR training set"</span>
 <span class="c1"># Auto-fill from the dataset catalog (license/homepage/recommendation):</span>
 vkit<span class="w"> </span>card<span class="w"> </span>work/01_pack/cuts.jsonl.gz<span class="w"> </span>--catalog-id<span class="w"> </span>librispeech
 </code></pre></div>
@@ -2181,7 +2244,7 @@ vkit<span class="w"> </span>card<span class="w"> </span>work/01_pack/cuts.jsonl.
 </table>
 <p>Requires the <code>viz</code> extra. If Jinja2 is not installed, the command exits with a
 friendly message:</p>
-<div class="highlight"><pre><span></span><code>error: the dataset card needs the &#39;viz&#39; extra. Install it with `pip install voxkitchen[viz]`.
+<div class="highlight"><pre><span></span><code>error: the dataset card needs the 'viz' extra. Install it with `pip install voxkitchen[viz]`.
 </code></pre></div>
 
 
@@ -2232,10 +2295,10 @@ friendly message:</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

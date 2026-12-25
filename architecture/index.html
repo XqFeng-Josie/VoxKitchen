@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Docker-first speech data pipelines for clean, inspectable training datasets">
+        <meta name="description" content="Declarative speech data pipelines for clean, inspectable training datasets">
       
       
       
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../assets/voxkitchen_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -599,6 +599,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/finetuning-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fine-tuning Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1183,10 +1211,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#operator-catalog-52-operators-8-categories" class="md-nav__link">
+  <a href="#operator-catalog-55-operators-8-categories" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Operator Catalog (52 operators, 8 categories)
+        Operator Catalog (55 operators, 8 categories)
       
     </span>
   </a>
@@ -1624,10 +1652,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#operator-catalog-52-operators-8-categories" class="md-nav__link">
+  <a href="#operator-catalog-55-operators-8-categories" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Operator Catalog (52 operators, 8 categories)
+        Operator Catalog (55 operators, 8 categories)
       
     </span>
   </a>
@@ -1888,22 +1916,22 @@
 
 <h1 id="system-architecture">System Architecture</h1>
 <blockquote>
-<p>Operators: 52 across 8 categories.</p>
+<p>Operators: 55 across 8 categories.</p>
 </blockquote>
 <h2 id="overview">Overview</h2>
-<p>VoxKitchen is a Docker-first speech data pipeline toolkit. Users write a YAML
-pipeline, run <code>vkit docker run</code>, and get training-ready datasets with full
-provenance tracking.</p>
+<p>VoxKitchen is a declarative speech data pipeline toolkit. Users write a YAML
+pipeline, run it with <code>vkit run</code> or <code>vkit docker run</code>, and get training-ready
+datasets with full provenance tracking.</p>
 <p><strong>Core metaphor:</strong> pipeline.yaml is a recipe, operators are cooking steps, ingest recipes are ingredient prep, <code>pack</code> is plating.</p>
 <p><strong>Target users:</strong> Speech researchers (ASR, TTS, speaker recognition, speech LLMs).</p>
-<p><strong>Key guarantees:</strong> Reproducible, resumable, inspectable pipelines. Every stage checkpoints to disk; crashes resume from the last completed stage.</p>
+<p><strong>Key guarantees:</strong> Reproducible, resumable, inspectable pipelines. Every stage checkpoints to disk; <code>--resume</code> continues from the last completed stage.</p>
 <hr />
 <h2 id="layered-architecture">Layered Architecture</h2>
 <div class="highlight"><pre><span></span><code>CLI Layer           (cli/)           User-facing commands
     |
 Pipeline Layer      (pipeline/)      Orchestration, execution, GC
     |
-Operator Layer      (operators/)     52 built-in transformations
+Operator Layer      (operators/)     55 built-in transformations
     |
 Schema Layer        (schema/)        Pydantic v2 data models
 </code></pre></div>
@@ -1947,8 +1975,8 @@ Schema Layer        (schema/)        Pydantic v2 data models
 <p>Every Cut records how it was produced:</p>
 <div class="highlight"><pre><span></span><code>Provenance
   source_cut_id: str | None       # parent Cut (None for ingested)
-  generated_by: str                # e.g. &quot;silero_vad&quot;
-  stage_name: str                  # e.g. &quot;02_vad&quot;
+  generated_by: str                # e.g. "silero_vad"
+  stage_name: str                  # e.g. "02_vad"
   created_at: datetime
   pipeline_run_id: str
 </code></pre></div>
@@ -1959,7 +1987,7 @@ Schema Layer        (schema/)        Pydantic v2 data models
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Operator</span><span class="p">(</span><span class="n">ABC</span><span class="p">):</span>
     <span class="n">name</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>                         <span class="c1"># unique registry key</span>
     <span class="n">config_cls</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">type</span><span class="p">[</span><span class="n">OperatorConfig</span><span class="p">]]</span>   <span class="c1"># Pydantic config model</span>
-    <span class="n">device</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;cpu&quot;</span><span class="p">,</span> <span class="s2">&quot;gpu&quot;</span><span class="p">]]</span>      <span class="c1"># execution target</span>
+    <span class="n">device</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="n">Literal</span><span class="p">[</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="s2">"gpu"</span><span class="p">]]</span>      <span class="c1"># execution target</span>
     <span class="n">produces_audio</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span>               <span class="c1"># creates new WAV files?</span>
     <span class="n">reads_audio_bytes</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span>            <span class="c1"># needs raw audio samples?</span>
     <span class="n">required_extras</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span>         <span class="c1"># pip extras needed</span>
@@ -1972,7 +2000,7 @@ Schema Layer        (schema/)        Pydantic v2 data models
 <p>Built-in operators: <code>@register_operator</code> decorator + import in <code>operators/__init__.py</code>.
 Third-party: <code>entry_points</code> group <code>voxkitchen.operators</code> (lazy discovery on first access).</p>
 <p>Optional deps wrapped in <code>try/except ImportError</code> -- missing packages don't crash the core.</p>
-<h3 id="operator-catalog-52-operators-8-categories">Operator Catalog (52 operators, 8 categories)</h3>
+<h3 id="operator-catalog-55-operators-8-categories">Operator Catalog (55 operators, 8 categories)</h3>
 <table>
 <thead>
 <tr>
@@ -1989,8 +2017,8 @@ Third-party: <code>entry_points</code> group <code>voxkitchen.operators</code> (
 </tr>
 <tr>
 <td><strong>Segmentation</strong></td>
-<td>4</td>
-<td><code>silero_vad</code>, <code>webrtc_vad</code>, <code>fixed_segment</code>, <code>silence_split</code></td>
+<td>5</td>
+<td><code>silero_vad</code>, <code>webrtc_vad</code>, <code>fixed_segment</code>, <code>silence_split</code>, <code>speaker_segment</code></td>
 </tr>
 <tr>
 <td><strong>Augmentation</strong></td>
@@ -2014,8 +2042,8 @@ Third-party: <code>entry_points</code> group <code>voxkitchen.operators</code> (
 </tr>
 <tr>
 <td><strong>Pack</strong></td>
-<td>6</td>
-<td><code>pack_manifest</code>, <code>pack_jsonl</code>, <code>pack_huggingface</code>, <code>pack_webdataset</code>, <code>pack_parquet</code>, <code>pack_kaldi</code></td>
+<td>8</td>
+<td><code>pack_manifest</code>, <code>pack_jsonl</code>, <code>pack_huggingface</code>, <code>pack_webdataset</code>, <code>pack_parquet</code>, <code>pack_kaldi</code>, <code>pack_lhotse</code>, <code>pack_finetune</code></td>
 </tr>
 </tbody>
 </table>
@@ -2103,7 +2131,7 @@ stage can rely on them unconditionally.</p>
 - <code>snr_estimate</code>: <code>reads=[audio]</code>, <code>writes=[metrics.snr]</code>
 - <code>faster_whisper_asr</code>: <code>reads=[audio]</code>, <code>writes=[supervisions.text, supervisions.language]</code>
 - <code>forced_align</code>: <code>reads=[audio, supervisions.text]</code>, <code>writes=[custom.word_alignments, custom.forced_align_model]</code>
-- <code>silero_vad</code>: <code>reads=[audio]</code>, <code>clears=[supervisions.text, supervisions.language, supervisions.speaker, supervisions.gender, metrics.*]</code></p>
+- <code>silero_vad</code>: <code>reads=[audio]</code>, <code>clears=[supervisions.text, supervisions.language, supervisions.speaker, supervisions.gender, metrics.*, ...]</code> plus the <code>custom</code> fields that describe the whole input, such as <code>custom.word_alignments</code> and <code>custom.reference_text</code> (listed in <code>voxkitchen/operators/custom_fields.py</code>)</p>
 <h3 id="operator-patterns">Operator Patterns</h3>
 <p><strong>Analysis operator</strong> (e.g., <code>snr_estimate</code>): reads audio, writes to <code>metrics</code>. <code>produces_audio=False, reads_audio_bytes=True</code>.</p>
 <p><strong>Audio-producing operator</strong> (e.g., <code>resample</code>, <code>speech_enhance</code>): reads audio, writes new WAV to <code>derived/</code>, creates new Recording + Cut. <code>produces_audio=True, reads_audio_bytes=True</code>.</p>
@@ -2112,7 +2140,7 @@ stage can rely on them unconditionally.</p>
 <hr />
 <h2 id="pipeline-engine">Pipeline Engine</h2>
 <h3 id="yaml-spec">YAML Spec</h3>
-<div class="highlight"><pre><span></span><code><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;0.1&quot;</span>
+<div class="highlight"><pre><span></span><code><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="s">"0.1"</span>
 <span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-pipeline</span>
 <span class="nt">work_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./work/${name}-${run_id}</span><span class="w">     </span><span class="c1"># variable interpolation</span>
 <span class="nt">num_gpus</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
@@ -2142,7 +2170,7 @@ stage can rely on them unconditionally.</p>
 [Loader] YAML -&gt; PipelineSpec (Pydantic validation + interpolation)
   |
   v
-[Runner] Resume check -&gt; find last completed stage
+[Runner] Resume check -&gt; first stage that is missing or whose config changed
   |
   v
 [Ingest] DirScan | Manifest | Recipe -&gt; initial CutSet
@@ -2173,25 +2201,31 @@ stage can rely on them unconditionally.</p>
     cuts.jsonl.gz
     _SUCCESS
     ...
-  derived_trash/              # GC&#39;d audio (emptied on success)
+  derived_trash/              # GC'd audio (emptied on success)
 </code></pre></div>
 <h3 id="executors">Executors</h3>
 <p><strong>CpuPoolExecutor:</strong> <code>multiprocessing.Pool</code> with spawn context. Shards CutSet, runs operator per shard. Config passed as JSON (not pickled) for cross-process safety.</p>
-<p><strong>GpuPoolExecutor:</strong> Spawns N subprocesses, each pinned to one GPU via <code>CUDA_VISIBLE_DEVICES=i</code> before torch import. Operator sees <code>cuda:0</code>.</p>
+<p><strong>GpuPoolExecutor:</strong> Spawns N subprocesses, each pinned to one GPU via <code>CUDA_VISIBLE_DEVICES</code> before torch import. Operator sees <code>cuda:0</code>. An existing <code>CUDA_VISIBLE_DEVICES</code> is respected: workers only use the devices it lists.</p>
 <p>Operators with <code>parallelizable = False</code> run once over the full CutSet. This is
 used for batch exporters such as <code>pack_huggingface</code>, where multiple workers
 would otherwise write the same output directory.</p>
 <p><strong>Error handling:</strong> If a sharded stage fails, retries cut-by-cut. Bad cuts are
-logged to <code>_errors.jsonl</code>, and a clean rerun removes stale error files. Batch
+logged to <code>_errors.jsonl</code>, and a clean rerun removes stale error files. If every
+cut in a stage fails, the stage fails and the run stops. Batch
 stages with <code>parallelizable = False</code> fail atomically instead of falling back to
 per-cut retries.</p>
 <h3 id="resume-checkpointing">Resume &amp; Checkpointing</h3>
-<p>A stage is complete iff both <code>cuts.jsonl.gz</code> and <code>_SUCCESS</code> exist. <code>_SUCCESS</code> is written atomically after the manifest is fully flushed.</p>
-<div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w">                    </span><span class="c1"># full run</span>
-vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--resume-from<span class="w"> </span>vad<span class="w">  </span><span class="c1"># resume from stage</span>
+<p>A stage is complete iff <code>cuts.jsonl.gz</code> and <code>_SUCCESS</code> exist and the fingerprint
+stored in <code>_SUCCESS</code> matches the current YAML. The fingerprint covers the ingest
+block and the operator and args of the stage and all stages before it, so editing
+one stage invalidates that stage and everything after it. <code>_SUCCESS</code> is written
+atomically after the manifest is fully flushed.</p>
+<div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w">                    </span><span class="c1"># new run (or reuse a fixed work_dir)</span>
+vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--resume<span class="w">           </span><span class="c1"># continue the latest run</span>
+vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--resume-from<span class="w"> </span>vad<span class="w">  </span><span class="c1"># re-run from a stage</span>
 </code></pre></div>
 <h3 id="garbage-collection">Garbage Collection</h3>
-<p>Static analysis builds a GC plan: for each <code>produces_audio=True</code> stage, find its last downstream consumer (<code>reads_audio_bytes=True</code>). After that consumer completes, move the producer's <code>derived/</code> to trash. Trash emptied only on successful pipeline completion.</p>
+<p>Static analysis builds a GC plan: for each <code>produces_audio=True</code> stage, find its last downstream consumer (<code>reads_audio_bytes=True</code>). After that consumer completes, move the producer's <code>derived/</code> to trash. Trash emptied only on successful pipeline completion. The last <code>produces_audio=True</code> stage is never collected: the final manifest references its files.</p>
 <p><code>gc_mode: keep</code> or <code>--keep-intermediates</code> disables GC.</p>
 <hr />
 <h2 id="ingest-sources">Ingest Sources</h2>
@@ -2323,7 +2357,7 @@ voxkitchen</code> users):</p>
 </tr>
 <tr>
 <td><code>vkit inspect errors &lt;dir&gt;</code></td>
-<td>Per-stage error report</td>
+<td>Per-stage error report of a run, or of the latest run in <code>&lt;dir&gt;</code></td>
 </tr>
 <tr>
 <td><code>vkit viz &lt;manifest&gt;</code></td>
@@ -2368,13 +2402,13 @@ pointing to the recommended <code>vkit docker …</code> alternative.</p>
     <span class="n">align_words</span><span class="p">,</span> <span class="n">synthesize</span><span class="p">,</span>
 <span class="p">)</span>
 
-<span class="n">transcribe</span><span class="p">(</span><span class="s2">&quot;speech.wav&quot;</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s2">&quot;large-v3&quot;</span><span class="p">)</span>
-<span class="n">detect_speech</span><span class="p">(</span><span class="s2">&quot;speech.wav&quot;</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">&quot;silero&quot;</span><span class="p">)</span>
-<span class="n">estimate_snr</span><span class="p">(</span><span class="s2">&quot;speech.wav&quot;</span><span class="p">)</span>
-<span class="n">extract_speaker_embedding</span><span class="p">(</span><span class="s2">&quot;speaker.wav&quot;</span><span class="p">)</span>
-<span class="n">enhance_speech</span><span class="p">(</span><span class="s2">&quot;noisy.wav&quot;</span><span class="p">,</span> <span class="s2">&quot;clean.wav&quot;</span><span class="p">)</span>
-<span class="n">align_words</span><span class="p">(</span><span class="s2">&quot;speech.wav&quot;</span><span class="p">,</span> <span class="s2">&quot;hello world&quot;</span><span class="p">)</span>
-<span class="n">synthesize</span><span class="p">(</span><span class="s2">&quot;Hello!&quot;</span><span class="p">,</span> <span class="s2">&quot;output.wav&quot;</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;kokoro&quot;</span><span class="p">)</span>
+<span class="n">transcribe</span><span class="p">(</span><span class="s2">"speech.wav"</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s2">"large-v3"</span><span class="p">)</span>
+<span class="n">detect_speech</span><span class="p">(</span><span class="s2">"speech.wav"</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"silero"</span><span class="p">)</span>
+<span class="n">estimate_snr</span><span class="p">(</span><span class="s2">"speech.wav"</span><span class="p">)</span>
+<span class="n">extract_speaker_embedding</span><span class="p">(</span><span class="s2">"speaker.wav"</span><span class="p">)</span>
+<span class="n">enhance_speech</span><span class="p">(</span><span class="s2">"noisy.wav"</span><span class="p">,</span> <span class="s2">"clean.wav"</span><span class="p">)</span>
+<span class="n">align_words</span><span class="p">(</span><span class="s2">"speech.wav"</span><span class="p">,</span> <span class="s2">"hello world"</span><span class="p">)</span>
+<span class="n">synthesize</span><span class="p">(</span><span class="s2">"Hello!"</span><span class="p">,</span> <span class="s2">"output.wav"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"kokoro"</span><span class="p">)</span>
 </code></pre></div>
 <p>Each function creates a temporary Cut + RunContext, runs the corresponding operator, and returns the result.</p>
 <hr />
@@ -2467,7 +2501,7 @@ lightweight launcher; operator dependencies live in prebuilt images.</p>
 <h2 id="project-structure">Project Structure</h2>
 <div class="highlight"><pre><span></span><code>voxkitchen/
   cli/                  # Typer CLI app
-  operators/            # 52 operators across 8 categories
+  operators/            # 55 operators across 8 categories
     basic/              #   resample, ffmpeg_convert, ...
     segment/            #   silero_vad, webrtc_vad, ...
     augment/            #   speed_perturb, noise_augment, ...
@@ -2496,7 +2530,7 @@ tests/integration/      # End-to-end pipeline tests
 <li><strong>Immutability</strong> -- Operators create new Cuts, never mutate existing ones</li>
 <li><strong>Resumability</strong> -- All state on disk; <code>_SUCCESS</code> markers enable crash recovery</li>
 <li><strong>Error tolerance</strong> -- Bad Cuts logged and skipped, pipeline continues</li>
-<li><strong>Docker-first runtime</strong> -- Heavy deps (torch, transformers) live in images</li>
+<li><strong>Docker for heavy models</strong> -- Heavy deps (torch, transformers) live in images</li>
 <li><strong>Provenance</strong> -- Every Cut tracks its lineage</li>
 <li><strong>Declarative first</strong> -- YAML is the primary interface; Python API is the escape hatch</li>
 <li><strong>Simplicity over efficiency</strong> -- Resolve conflicts in favor of simplicity</li>
@@ -2506,11 +2540,12 @@ tests/integration/      # End-to-end pipeline tests
 <h3 id="completed">Completed</h3>
 <ul>
 <li>Core framework (schema, pipeline engine, CLI)</li>
-<li>52 operators across 8 categories</li>
+<li>55 operators across 8 categories</li>
 <li>13 ingest recipes (LibriSpeech, LibriTTS, LibriTTS-R, LJSpeech, HiFi-TTS, AISHELL-1, AISHELL-3, THCHS-30, CN-Celeb 1, CommonVoice, FLEURS, MUSAN, Thorsten-Voice)</li>
 <li>Visualization (Rich CLI, HTML report, Gradio panel)</li>
 <li>Plugin system (entry_points)</li>
 <li>TTS synthesis (Kokoro, ChatTTS, CosyVoice2, Fish-Speech)</li>
+<li>Export for fine-tuning projects (F5-TTS, GPT-SoVITS, Qwen3-TTS, ...) and Lhotse</li>
 </ul>
 <h3 id="planned">Planned</h3>
 <ul>
@@ -2519,7 +2554,6 @@ tests/integration/      # End-to-end pipeline tests
 <li><strong>Dataset versioning</strong> -- DVC integration for manifest version control</li>
 <li><strong>Additional recipes</strong> -- GigaSpeech, WenetSpeech, MLS, VoxCeleb</li>
 <li><strong>Streaming pipelines</strong> -- Process audio streams without full materialization</li>
-<li><strong>Training integration</strong> -- Direct export to training frameworks (NeMo, ESPnet, WeNet)</li>
 </ul>
 
 
@@ -2570,10 +2604,10 @@ tests/integration/      # End-to-end pipeline tests
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Docker-first speech data pipelines for clean, inspectable training datasets">
+        <meta name="description" content="Declarative speech data pipelines for clean, inspectable training datasets">
       
       
       
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/voxkitchen_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -519,17 +519,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#cosyvoice-sft-mode-built-in-speakers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        CosyVoice — sft mode, built-in speakers
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#chattts-conversational-style-seed-driven" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -758,6 +747,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/finetuning-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fine-tuning Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1279,17 +1296,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#cosyvoice-sft-mode-built-in-speakers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        CosyVoice — sft mode, built-in speakers
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#chattts-conversational-style-seed-driven" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1379,21 +1385,21 @@ shell — one line per utterance, no YAML.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">voxkitchen.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">synthesize</span>
 
 <span class="c1"># Built-in English voice, runs on CPU</span>
-<span class="n">synthesize</span><span class="p">(</span><span class="s2">&quot;Hello world!&quot;</span><span class="p">,</span> <span class="s2">&quot;out.wav&quot;</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;kokoro&quot;</span><span class="p">)</span>
+<span class="n">synthesize</span><span class="p">(</span><span class="s2">"Hello world!"</span><span class="p">,</span> <span class="s2">"out.wav"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"kokoro"</span><span class="p">)</span>
 
 <span class="c1"># Built-in Mandarin voice</span>
-<span class="n">synthesize</span><span class="p">(</span><span class="s2">&quot;你好，世界。&quot;</span><span class="p">,</span> <span class="s2">&quot;zh.wav&quot;</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;kokoro&quot;</span><span class="p">,</span> <span class="n">language</span><span class="o">=</span><span class="s2">&quot;z&quot;</span><span class="p">)</span>
+<span class="n">synthesize</span><span class="p">(</span><span class="s2">"你好，世界。"</span><span class="p">,</span> <span class="s2">"zh.wav"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"kokoro"</span><span class="p">,</span> <span class="n">language</span><span class="o">=</span><span class="s2">"z"</span><span class="p">)</span>
 </code></pre></div>
 <p>Run from inside an image that has the right engine installed:</p>
 <div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>shell<span class="w"> </span>--tag<span class="w"> </span>tts
 <span class="c1"># inside the container:</span>
-python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;from voxkitchen.tools import synthesize; synthesize(&#39;Hello!&#39;, &#39;/app/output/hello.wav&#39;, engine=&#39;kokoro&#39;)&quot;</span>
+python<span class="w"> </span>-c<span class="w"> </span><span class="s2">"from voxkitchen.tools import synthesize; synthesize('Hello!', '/app/output/hello.wav', engine='kokoro')"</span>
 </code></pre></div>
 <h2 id="quick-start-yaml">Quick Start (YAML)</h2>
 <p>Batch synthesis runs through the standard pipeline: ingest a manifest
 of text-only cuts, then a <code>tts_&lt;engine&gt;</code> stage, then pack the results.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://raw.githubusercontent.com/XqFeng-Josie/VoxKitchen/main/docs/schemas/pipeline.schema.json</span>
-<span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;0.1&quot;</span>
+<span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="s">"0.1"</span>
 <span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tts-speaker</span>
 <span class="nt">work_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./work/${name}</span>
 
@@ -1449,17 +1455,9 @@ manifest references those files.</p>
 <td style="text-align: center;">24 kHz</td>
 <td style="text-align: center;"><code>tts</code></td>
 </tr>
-<tr>
-<td><code>tts_cosyvoice</code> (<code>sft</code> mode)</td>
-<td>built-in <code>spk_id</code> (no reference audio)</td>
-<td>Multilingual (zh, en, ja, ko, …)</td>
-<td style="text-align: center;">GPU</td>
-<td style="text-align: center;">24 kHz</td>
-<td style="text-align: center;"><code>tts</code></td>
-</tr>
 </tbody>
 </table>
-<p>All three engines share the <code>tts</code> image. Mixing them with ASR or
+<p>Both engines share the <code>tts</code> image. Mixing them with ASR or
 diarization stages in a single pipeline requires <code>latest</code>.</p>
 <h2 id="kokoro-cpu-8-languages">Kokoro — CPU, 8 languages</h2>
 <div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">synthesize</span>
@@ -1472,16 +1470,6 @@ diarization stages in a single pipeline requires <code>latest</code>.</p>
 <p>Kokoro is the only engine in this group that runs comfortably on CPU
 and the only one shipping a wide language menu. Use it as a default
 when GPU is scarce or when you need multilingual coverage.</p>
-<h2 id="cosyvoice-sft-mode-built-in-speakers">CosyVoice — <code>sft</code> mode, built-in speakers</h2>
-<div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">synthesize</span>
-<span class="w">  </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tts_cosyvoice</span>
-<span class="w">  </span><span class="nt">args</span><span class="p">:</span>
-<span class="w">    </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sft</span>
-<span class="w">    </span><span class="nt">spk_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">default</span><span class="w">       </span><span class="c1"># or another built-in speaker id</span>
-</code></pre></div>
-<p><code>sft</code> skips the reference-audio path entirely, so it's the fastest of
-CosyVoice's three modes. For the reference-driven modes (<code>zero_shot</code>,
-<code>cross_lingual</code>), see <a href="../tts-voice-cloning/">Voice Cloning &amp; TTS</a>.</p>
 <h2 id="chattts-conversational-style-seed-driven">ChatTTS — conversational style, seed-driven</h2>
 <div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">synthesize</span>
 <span class="w">  </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tts_chattts</span>
@@ -1499,8 +1487,8 @@ embedded directly in the text.</p>
   including ZH / JA).</li>
 <li><strong>Mandarin or English read-aloud with a "natural" feel?</strong> →
   <code>tts_chattts</code>; pin <code>seed</code> for stability.</li>
-<li><strong>Want a fixed named speaker on GPU?</strong> → <code>tts_cosyvoice</code> in <code>sft</code>
-  mode.</li>
+<li><strong>Want the voice of a specific person?</strong> → <code>tts_cosyvoice</code> or
+  <code>tts_fish_speech</code>, see <a href="../tts-voice-cloning/">Voice Cloning &amp; TTS</a>.</li>
 </ul>
 <p>When in doubt, run</p>
 <div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>validate<span class="w"> </span>pipeline.yaml
@@ -1584,10 +1572,10 @@ directory. The final manifest's recordings point at them.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

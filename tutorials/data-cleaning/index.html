@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Docker-first speech data pipelines for clean, inspectable training datasets">
+        <meta name="description" content="Declarative speech data pipelines for clean, inspectable training datasets">
       
       
       
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/voxkitchen_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -778,6 +778,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/finetuning-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fine-tuning Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/operator-plugins/" class="md-nav__link">
         
   
@@ -1452,32 +1480,32 @@ vkit<span class="w"> </span>inspect<span class="w"> </span>cuts<span class="w"> 
 <tr>
 <th style="text-align: center;">SNR</th>
 <th>Quality</th>
-<th>Typical source</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: center;">&lt; 5 dB</td>
-<td>Unusable</td>
-<td>Street recording, heavy background</td>
+<td>Heavy noise. Pure noise reads below 0.</td>
 </tr>
 <tr>
-<td style="text-align: center;">5–15 dB</td>
-<td>Noisy</td>
-<td>Meeting room, casual recording</td>
+<td style="text-align: center;">5–10 dB</td>
+<td>Clearly noisy</td>
 </tr>
 <tr>
-<td style="text-align: center;">15–25 dB</td>
+<td style="text-align: center;">10–20 dB</td>
+<td>Usable, some background</td>
+</tr>
+<tr>
+<td style="text-align: center;">&gt; 20 dB</td>
 <td>Clean</td>
-<td>Studio with some ambient noise</td>
-</tr>
-<tr>
-<td style="text-align: center;">&gt; 25 dB</td>
-<td>Very clean</td>
-<td>Professional studio</td>
 </tr>
 </tbody>
 </table>
+<p><code>snr_estimate</code> needs no reference signal: it takes the quietest 10% of 25 ms
+frames as the noise floor and compares the louder frames against it. It is
+accurate to a few dB below 15 dB and reads low on very clean speech with few
+pauses. Treat it as a ranking and pick the threshold by listening: the HTML report
+plays samples that were kept and dropped.</p>
 <h3 id="clipping-ratio">Clipping Ratio</h3>
 <table>
 <thead>
@@ -1535,16 +1563,16 @@ vkit<span class="w"> </span>inspect<span class="w"> </span>cuts<span class="w"> 
 <span class="w">    </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">quality_score_filter</span>
 <span class="w">    </span><span class="nt">args</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">conditions</span><span class="p">:</span>
-<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">&quot;metrics.snr</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">10&quot;</span>
-<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">&quot;metrics.dnsmos_ovrl</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">3.0&quot;</span><span class="w">   </span><span class="c1"># perceptual quality &gt; 3.0/5.0</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"metrics.snr</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">10"</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"metrics.dnsmos_ovrl</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">3.0"</span><span class="w">   </span><span class="c1"># perceptual quality &gt; 3.0/5.0</span>
 </code></pre></div>
 <h3 id="keep-only-long-form-audio">Keep only long-form audio</h3>
 <div class="highlight"><pre><span></span><code><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">filter</span>
 <span class="w">    </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">quality_score_filter</span>
 <span class="w">    </span><span class="nt">args</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">conditions</span><span class="p">:</span>
-<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">&quot;duration</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">10&quot;</span><span class="w">     </span><span class="c1"># minimum 10 seconds</span>
-<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">&quot;duration</span><span class="nv"> </span><span class="s">&lt;</span><span class="nv"> </span><span class="s">300&quot;</span><span class="w">    </span><span class="c1"># maximum 5 minutes</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"duration</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">10"</span><span class="w">     </span><span class="c1"># minimum 10 seconds</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"duration</span><span class="nv"> </span><span class="s">&lt;</span><span class="nv"> </span><span class="s">300"</span><span class="w">    </span><span class="c1"># maximum 5 minutes</span>
 </code></pre></div>
 <h3 id="stricter-deduplication">Stricter deduplication</h3>
 <p>Lower threshold = stricter (fewer false negatives, more false positives):</p>
@@ -1602,10 +1630,10 @@ vkit<span class="w"> </span>inspect<span class="w"> </span>cuts<span class="w"> 
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

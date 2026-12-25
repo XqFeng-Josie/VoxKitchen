@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Docker-first speech data pipelines for clean, inspectable training datasets">
+        <meta name="description" content="Declarative speech data pipelines for clean, inspectable training datasets">
       
       
       
@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="assets/voxkitchen_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -27,10 +27,10 @@
       
     
     
-      <link rel="stylesheet" href="assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -707,6 +707,34 @@
   
   
     <li class="md-nav__item">
+      <a href="guides/finetuning-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fine-tuning Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="guides/operator-plugins/" class="md-nav__link">
         
   
@@ -1255,10 +1283,15 @@
 </p>
 
 <h1 id="voxkitchen">VoxKitchen</h1>
-<p>Turn raw speech recordings into clean, inspectable training datasets. Write one
-Docker-backed YAML pipeline, run it with <code>vkit docker</code>, and get checkpoints,
-reports, and exported datasets.</p>
-<p><strong>52 operators</strong> across 8 categories: audio processing, segmentation, augmentation, annotation (ASR/diarization/alignment/emotion), quality metrics, TTS synthesis, utility, and output packing.</p>
+<p>Turn raw speech recordings into clean, inspectable training datasets. Describe the
+steps in one YAML file, run it on your machine or in a prebuilt Docker image, and
+get a training manifest plus a report where you can listen to what was kept and
+what was dropped.</p>
+<div class="highlight"><pre><span></span><code>pipx<span class="w"> </span>install<span class="w"> </span>voxkitchen
+vkit<span class="w"> </span>demo
+</code></pre></div>
+<p>The demo needs no Docker, no GPU and no downloads.</p>
+<p><strong>55 operators</strong> across 8 categories: audio processing, segmentation, augmentation, annotation (ASR/diarization/alignment/emotion), quality metrics, TTS synthesis, utility, and output packing.</p>
 <h2 id="get-started">Get Started</h2>
 <ul>
 <li><a href="getting-started/">Getting Started</a> — install, first pipeline, inspect results</li>
@@ -1274,7 +1307,7 @@ vkit<span class="w"> </span>init<span class="w"> </span>my-project<span class="w
 </code></pre></div>
 <ul>
 <li><a href="tutorials/tts-training-data/">TTS Training Data</a> — quality gate for TTS training audio: denoise, segment, transcribe, align</li>
-<li><a href="tutorials/tts-speaker/">Speaker TTS</a> — synthesize text with a built-in voice (kokoro, ChatTTS, CosyVoice sft)</li>
+<li><a href="tutorials/tts-speaker/">Speaker TTS</a> — synthesize text with a built-in voice (kokoro, ChatTTS)</li>
 <li><a href="tutorials/tts-voice-cloning/">Voice Cloning &amp; TTS</a> — clone a voice from a 3–10 s reference (CosyVoice zero-shot, Fish-Speech)</li>
 <li><a href="tutorials/asr-training-data/">ASR Training Data</a> — augment, transcribe, pack for training</li>
 <li><a href="tutorials/data-cleaning/">Data Cleaning</a> — quality metrics, dedup, filter</li>
@@ -1282,7 +1315,8 @@ vkit<span class="w"> </span>init<span class="w"> </span>my-project<span class="w
 </ul>
 <h2 id="reference">Reference</h2>
 <ul>
-<li><a href="reference/operators/">Operators</a> — all 52 operators with config and YAML examples</li>
+<li><a href="reference/operators/">Operators</a> — all 55 operators with config and YAML examples</li>
+<li><a href="guides/finetuning-formats/">Fine-tuning Formats</a> — write the files F5-TTS, GPT-SoVITS, Qwen3-TTS and others train on</li>
 <li><a href="datasets/">Dataset Catalog</a> — dataset recipes and <code>vkit docker download</code></li>
 <li><a href="reference/cli/">CLI Commands</a> — complete CLI reference</li>
 <li><a href="reference/tools-api/">Python Tools API</a> — standalone functions for quick tasks</li>
@@ -1350,10 +1384,10 @@ vkit<span class="w"> </span>docker<span class="w"> </span>doctor<span class="w">
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["content.code.copy"], "search": "assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["content.code.copy"], "search": "assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

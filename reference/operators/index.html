@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Docker-first speech data pipelines for clean, inspectable training datasets">
+        <meta name="description" content="Declarative speech data pipelines for clean, inspectable training datasets">
       
       
       
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/voxkitchen_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -607,6 +607,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/finetuning-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fine-tuning Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/operator-plugins/" class="md-nav__link">
         
   
@@ -943,6 +971,17 @@
     <span class="md-ellipsis">
       
         silero_vad
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#speaker_segment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        speaker_segment
       
     </span>
   </a>
@@ -1453,6 +1492,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#pack_finetune" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pack_finetune
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pack_huggingface" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1479,6 +1529,17 @@
     <span class="md-ellipsis">
       
         pack_kaldi
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pack_lhotse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pack_lhotse
       
     </span>
   </a>
@@ -1961,6 +2022,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#speaker_segment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        speaker_segment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#webrtc_vad" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2464,6 +2536,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#pack_finetune" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pack_finetune
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#pack_huggingface" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2490,6 +2573,17 @@
     <span class="md-ellipsis">
       
         pack_kaldi
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pack_lhotse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pack_lhotse
       
     </span>
   </a>
@@ -2583,7 +2677,7 @@
 
 
 <h1 id="operator-reference">Operator Reference</h1>
-<p>VoxKitchen ships with <strong>52 built-in operators</strong> across 8 categories.</p>
+<p>VoxKitchen ships with <strong>55 built-in operators</strong> across 8 categories.</p>
 <div class="admonition tip">
 <p class="admonition-title">Tip</p>
 <p>Run <code>vkit operators</code> to see this list in your terminal, or <code>vkit operators show &lt;name&gt;</code> for details.</p>
@@ -2591,12 +2685,12 @@
 <h2 id="categories">Categories</h2>
 <ul>
 <li><a href="#basic">Audio Processing</a> (4 operators)</li>
-<li><a href="#segment">Segmentation</a> (4 operators)</li>
+<li><a href="#segment">Segmentation</a> (5 operators)</li>
 <li><a href="#augment">Data Augmentation</a> (4 operators)</li>
 <li><a href="#annotate">Annotation</a> (18 operators)</li>
 <li><a href="#quality">Quality &amp; Filtering</a> (11 operators)</li>
 <li><a href="#synthesize">Synthesis</a> (4 operators)</li>
-<li><a href="#pack">Output / Packing</a> (6 operators)</li>
+<li><a href="#pack">Output / Packing</a> (8 operators)</li>
 <li><a href="#noop">Utility</a> (1 operator)</li>
 </ul>
 <h2 id="basic">Audio Processing</h2>
@@ -2823,10 +2917,9 @@ yields the correct audio slice.</p>
 <hr />
 <h3 id="silero_vad"><code>silero_vad</code></h3>
 <p><strong>Detect speech regions using Silero VAD and emit one child Cut per region.</strong></p>
-<p>Loads the Silero VAD model via torch.hub (cached after first download).
-Works on both GPU and CPU. Requires network on first run to download
-the model (~2 MB). Use <code>webrtc_vad</code> or <code>silence_split</code> if torch
-is not available.</p>
+<p>Works on both GPU and CPU. The model ships inside the <code>silero-vad</code>
+package, so no download is needed. Use <code>webrtc_vad</code> if torch is not
+available.</p>
 <ul>
 <li><strong>Device:</strong> gpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag slim &lt;yaml&gt;</code></li>
@@ -2877,6 +2970,78 @@ is not available.</p>
 <span class="w">    </span><span class="nt">speech_pad_ms</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30</span>
 </code></pre></div>
 <hr />
+<h3 id="speaker_segment"><code>speaker_segment</code></h3>
+<p><strong>Cut diarized recordings into clips that each contain exactly one speaker.</strong></p>
+<p>Run it after <code>pyannote_diarize</code>, or on any input whose supervisions have
+<code>speaker</code>. Every clip is a time range of the same recording; no new audio
+is written. Speech is left out only where</p>
+<ul>
+<li>two speakers talk at the same time, or</li>
+<li>a speaker's stretch is shorter than <code>min_duration</code>. Turns of one speaker
+form one stretch when the pause between them is at most <code>max_gap</code> and
+nobody else speaks in it.</li>
+</ul>
+<p>A stretch longer than <code>max_duration</code> is split at the longest pause between
+turns, else between two words of <code>custom["word_alignments"]</code>, else at the
+quietest point of the audio. The search covers the second half of the allowed
+length first, so clips do not get shorter than necessary. The audio is only
+read if no pause between turns can be used. If <code>max_duration</code> is less than
+twice <code>min_duration</code>, a split can leave a rest that is too short to keep.</p>
+<p>Cuts without speaker labels produce no clips.</p>
+<p><strong>Order: diarize, then speaker_segment, then ASR.</strong> Text that exists before
+this stage is kept only if it fits: when any transcript segment or aligned
+word reaches past the edge of a clip, part of it was cut off or belongs to
+somebody else, and the clip gets no text at all rather than a wrong one.
+Fields that describe the whole input, such as <code>custom["reference_text"]</code> and
+embeddings, are always removed.</p>
+<p>Speaker labels are passed on unchanged, so equal labels mean the same person,
+also across recordings. That holds for corpus speaker ids and for the labels of
+<code>pyannote_diarize</code>, which contain the cut id. It does not hold for a manifest
+made from another diarizer's output, where every file has its own SPEAKER_00:
+put the file name into those labels first. The log warns about such labels.</p>
+<ul>
+<li><strong>Device:</strong> cpu</li>
+<li><strong>Runtime:</strong> <code>vkit docker run --tag slim &lt;yaml&gt;</code></li>
+<li><strong>Produces audio:</strong> No</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max_gap</code></td>
+<td>float</td>
+<td><code>0.5</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>min_duration</code></td>
+<td>float</td>
+<td><code>2.0</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>max_duration</code></td>
+<td>float</td>
+<td><code>15.0</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my_speaker_segment</span>
+<span class="w">  </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">speaker_segment</span>
+<span class="w">  </span><span class="nt">args</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">max_gap</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.5</span>
+<span class="w">    </span><span class="nt">min_duration</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2.0</span>
+<span class="w">    </span><span class="nt">max_duration</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">15.0</span>
+</code></pre></div>
+<hr />
 <h3 id="webrtc_vad"><code>webrtc_vad</code></h3>
 <p><strong>Detect speech regions using webrtcvad and emit one child Cut per region.</strong></p>
 <p>Reads audio bytes from the parent Cut, runs frame-by-frame VAD, merges
@@ -2916,6 +3081,12 @@ creates child Cuts for each speech region.  No new audio is written.</p>
 <td></td>
 </tr>
 <tr>
+<td><code>min_silence_duration_ms</code></td>
+<td>int</td>
+<td><code>0</code></td>
+<td></td>
+</tr>
+<tr>
 <td><code>padding_ms</code></td>
 <td>int</td>
 <td><code>30</code></td>
@@ -2929,6 +3100,7 @@ creates child Cuts for each speech region.  No new audio is written.</p>
 <span class="w">    </span><span class="nt">aggressiveness</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
 <span class="w">    </span><span class="nt">frame_duration_ms</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30</span>
 <span class="w">    </span><span class="nt">min_speech_duration_ms</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">250</span>
+<span class="w">    </span><span class="nt">min_silence_duration_ms</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0</span>
 <span class="w">    </span><span class="nt">padding_ms</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30</span>
 </code></pre></div>
 <hr />
@@ -3081,6 +3253,7 @@ creates child Cuts for each speech region.  No new audio is written.</p>
 <h2 id="annotate">Annotation</h2>
 <h3 id="codec_tokenize"><code>codec_tokenize</code></h3>
 <p><strong>Encode audio into discrete codec tokens (EnCodec / DAC).</strong></p>
+<p>Multi-channel audio is reduced to its first channel.</p>
 <ul>
 <li><strong>Device:</strong> gpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag slim &lt;yaml&gt;</code></li>
@@ -3277,10 +3450,9 @@ model download, but only ~80-85% accurate on clean adult speech.
 Fails on children, elderly, or noisy audio.</p>
 </li>
 <li>
-<p><code>speechbrain</code>: Use a SpeechBrain EncoderClassifier. More accurate
-(~95%+) but requires model download. Default model is a speaker
-recognition model (placeholder) — override <code>speechbrain_model</code>
-with a true gender classifier for best results.</p>
+<p><code>speechbrain</code>: Use a SpeechBrain EncoderClassifier trained for gender.
+Set <code>speechbrain_model</code> to one whose labels contain <code>male</code> and
+<code>female</code>; the default recognizes speakers and is rejected.</p>
 </li>
 <li>
 <p><code>inaspeechsegmenter</code>: Use INA's speech segmenter which jointly
@@ -3334,6 +3506,9 @@ the published Docker images because it pulls in TensorFlow.</p>
 <hr />
 <h3 id="mel_extract"><code>mel_extract</code></h3>
 <p><strong>Extract mel spectrogram and save as .npy file per cut.</strong></p>
+<p>Values are <code>log10</code> of the mel power spectrogram (HTK mel scale), with
+powers below 1e-5 raised to 1e-5. Multi-channel audio is reduced to its
+first channel.</p>
 <ul>
 <li><strong>Device:</strong> cpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag slim &lt;yaml&gt;</code></li>
@@ -3407,6 +3582,8 @@ the published Docker images because it pulls in TensorFlow.</p>
 <hr />
 <h3 id="normalize_text"><code>normalize_text</code></h3>
 <p><strong>Normalize <code>supervisions[].text</code> in place: strip tags, collapse spaces.</strong></p>
+<p>Spaces between Chinese or Japanese characters are removed. Every other
+language, Korean included, keeps one space between words.</p>
 <ul>
 <li><strong>Device:</strong> cpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag slim &lt;yaml&gt;</code></li>
@@ -3452,9 +3629,8 @@ the published Docker images because it pulls in TensorFlow.</p>
 <hr />
 <h3 id="paraformer_asr"><code>paraformer_asr</code></h3>
 <p><strong>Transcribe audio using Paraformer (FunASR).</strong></p>
-<p>The default model includes built-in VAD and punctuation restoration,
-making it suitable for long-form audio without pre-segmentation.
-Much faster than Whisper for Chinese.</p>
+<p>Much faster than Whisper for Chinese. The cut is recognized in one pass and
+the text has no punctuation, so segment long audio with a VAD stage first.</p>
 <ul>
 <li><strong>Device:</strong> gpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag asr &lt;yaml&gt;</code></li>
@@ -3495,6 +3671,9 @@ Much faster than Whisper for Chinese.</p>
 <p><strong>Add speaker-label Supervisions to each Cut using pyannote.audio.</strong></p>
 <p>Requires accepting the pyannote model user agreement on HuggingFace and
 setting <code>HF_TOKEN</code> (or passing <code>hf_token</code> in the config).</p>
+<p>Speakers are named <code>&lt;cut id&gt;__SPEAKER_00</code> and so on: pyannote compares
+voices only within the cut it is given, so the same number in two cuts
+does not mean the same person.</p>
 <ul>
 <li><strong>Device:</strong> gpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag diarize &lt;yaml&gt;</code></li>
@@ -3548,7 +3727,8 @@ setting <code>HF_TOKEN</code> (or passing <code>hf_token</code> in the config).<
 <h3 id="qwen3_asr"><code>qwen3_asr</code></h3>
 <p><strong>Transcribe audio using Qwen3-ASR.</strong></p>
 <p>30 languages + 22 Chinese dialects. Set <code>return_timestamps=True</code>
-to also get word-level timestamps (uses ForcedAligner internally).</p>
+to also get word-level timestamps (uses ForcedAligner internally), stored
+in <code>cut.custom["word_alignments"]</code> in seconds from the start of the cut.</p>
 <ul>
 <li><strong>Device:</strong> gpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag asr &lt;yaml&gt;</code></li>
@@ -3911,9 +4091,9 @@ operators (faster_whisper_asr) may deadlock.</p>
 </code></pre></div>
 <hr />
 <h3 id="whisperx_asr"><code>whisperx_asr</code></h3>
-<p><strong>Transcribe audio with word-level alignment using whisperx.</strong></p>
-<p>If whisperx is not installed, falls back to faster-whisper at segment level
-(no word alignment). Both paths are packaged in the ASR Docker runtime.</p>
+<p><strong>Transcribe audio using whisperx, one Supervision per segment.</strong></p>
+<p>Falls back to faster-whisper if whisperx is not installed. Neither path
+writes word times; add a <code>forced_align</code> stage for those.</p>
 <ul>
 <li><strong>Device:</strong> gpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag asr &lt;yaml&gt;</code></li>
@@ -4054,6 +4234,8 @@ normalized before comparison:
 - Punctuation is discarded
 - Text is lowercased
 This makes CER directly comparable across different ASR backends.</p>
+<p>CER ignores spaces. WER counts words separated by spaces, and every character
+of Chinese and Japanese text as one word.</p>
 <ul>
 <li><strong>Device:</strong> cpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag slim &lt;yaml&gt;</code></li>
@@ -4295,9 +4477,12 @@ All conditions are AND-ed together.</p>
 </code></pre></div>
 <hr />
 <h3 id="snr_estimate"><code>snr_estimate</code></h3>
-<p><strong>Estimate SNR via a peak-to-RMS ratio and store it in cut.metrics["snr"].</strong></p>
-<p>This is a rough proxy (not WADA-SNR or model-based) sufficient for v0.1.
-No audio is written; only the metrics dict is updated.</p>
+<p><strong>Estimate the signal-to-noise ratio in dB and store it in cut.metrics["snr"].</strong></p>
+<p>Compares the energy of speech frames with the noise floor measured in the
+pauses between words. It is reference-free and needs no model. Expect a few
+dB of error, and an underestimate for clips trimmed so tightly that they
+contain no pause. Use <code>dnsmos_score</code> or <code>utmos_score</code> when you need a
+perceptual quality score.</p>
 <ul>
 <li><strong>Device:</strong> cpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag slim &lt;yaml&gt;</code></li>
@@ -4365,6 +4550,8 @@ weights into the torch hub cache; subsequent runs are local.</p>
 <h2 id="synthesize">Synthesis</h2>
 <h3 id="tts_chattts"><code>tts_chattts</code></h3>
 <p><strong>Synthesize conversational speech using ChatTTS.</strong></p>
+<p>ChatTTS normally rewrites the text before speaking it. That is off here, so
+that the audio says what the label says; <code>refine_text</code> turns it on.</p>
 <ul>
 <li><strong>Device:</strong> gpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag tts &lt;yaml&gt;</code></li>
@@ -4404,6 +4591,12 @@ weights into the torch hub cache; subsequent runs are local.</p>
 <td><code>20</code></td>
 <td></td>
 </tr>
+<tr>
+<td><code>refine_text</code></td>
+<td>bool</td>
+<td><code>False</code></td>
+<td></td>
+</tr>
 </tbody>
 </table>
 <div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my_tts_chattts</span>
@@ -4413,6 +4606,7 @@ weights into the torch hub cache; subsequent runs are local.</p>
 <span class="w">    </span><span class="nt">temperature</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.3</span>
 <span class="w">    </span><span class="nt">top_p</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.7</span>
 <span class="w">    </span><span class="nt">top_k</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">20</span>
+<span class="w">    </span><span class="nt">refine_text</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
 </code></pre></div>
 <hr />
 <h3 id="tts_cosyvoice"><code>tts_cosyvoice</code></h3>
@@ -4440,14 +4634,14 @@ weights into the torch hub cache; subsequent runs are local.</p>
 </tr>
 <tr>
 <td><code>mode</code></td>
-<td>str</td>
-<td><code>sft</code></td>
+<td>Literal[zero_shot, cross_lingual, sft]</td>
+<td><code>zero_shot</code></td>
 <td></td>
 </tr>
 <tr>
 <td><code>spk_id</code></td>
-<td>str</td>
-<td><code>default</code></td>
+<td>str | None</td>
+<td><code>None</code></td>
 <td></td>
 </tr>
 <tr>
@@ -4468,8 +4662,8 @@ weights into the torch hub cache; subsequent runs are local.</p>
 <span class="w">  </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tts_cosyvoice</span>
 <span class="w">  </span><span class="nt">args</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">model_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">iic/CosyVoice2-0.5B</span>
-<span class="w">    </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sft</span>
-<span class="w">    </span><span class="nt">spk_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">default</span>
+<span class="w">    </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">zero_shot</span>
+<span class="w">    </span><span class="nt">spk_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 <span class="w">    </span><span class="nt">reference_audio</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 <span class="w">    </span><span class="nt">reference_text</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 </code></pre></div>
@@ -4621,6 +4815,71 @@ weights into the torch hub cache; subsequent runs are local.</p>
 </code></pre></div>
 <hr />
 <h2 id="pack">Output / Packing</h2>
+<h3 id="pack_finetune"><code>pack_finetune</code></h3>
+<p><strong>Write a dataset in the layout a TTS or ASR fine-tuning project reads.</strong></p>
+<p><code>target</code> is one of f5-tts, gpt-sovits, qwen3-tts, qwen3-asr, voxcpm,
+cosyvoice, piper or ljspeech (Coqui TTS). Each cut becomes one mono WAV in
+<code>wavs/</code>, next to the project's metadata file. The log ends with the next
+command of the project's own workflow.</p>
+<p>Cuts the project would misread, such as those without text, are left out and
+counted in the log. Running again replaces the previous export.</p>
+<ul>
+<li><strong>Device:</strong> cpu</li>
+<li><strong>Runtime:</strong> <code>vkit docker run --tag slim &lt;yaml&gt;</code></li>
+<li><strong>Produces audio:</strong> No</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>target</code></td>
+<td>Literal[f5-tts, gpt-sovits, qwen3-tts, qwen3-asr, voxcpm, cosyvoice, piper, ljspeech]</td>
+<td>required</td>
+<td></td>
+</tr>
+<tr>
+<td><code>output_dir</code></td>
+<td>str | None</td>
+<td><code>None</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>train_dir</code></td>
+<td>str | None</td>
+<td><code>None</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>speaker</code></td>
+<td>str | None</td>
+<td><code>None</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>language</code></td>
+<td>str | None</td>
+<td><code>None</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my_pack_finetune</span>
+<span class="w">  </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pack_finetune</span>
+<span class="w">  </span><span class="nt">args</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">target</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;Literal[f5-tts, gpt-sovits, qwen3-tts, qwen3-asr, voxcpm, cosyvoice, piper, ljspeech]&gt;</span>
+<span class="w">    </span><span class="nt">output_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="w">    </span><span class="nt">train_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="w">    </span><span class="nt">speaker</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="w">    </span><span class="nt">language</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+</code></pre></div>
+<hr />
 <h3 id="pack_huggingface"><code>pack_huggingface</code></h3>
 <p><strong>Export CutSet as a HuggingFace Dataset with audio column.</strong></p>
 <div class="admonition warning">
@@ -4633,7 +4892,7 @@ metadata/embedded audio bytes only.</p>
 <ul>
 <li><strong>Device:</strong> cpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag slim &lt;yaml&gt;</code></li>
-<li><strong>Produces audio:</strong> Yes</li>
+<li><strong>Produces audio:</strong> No</li>
 </ul>
 <table>
 <thead>
@@ -4661,10 +4920,13 @@ metadata/embedded audio bytes only.</p>
 <hr />
 <h3 id="pack_jsonl"><code>pack_jsonl</code></h3>
 <p><strong>Write a flat JSONL manifest — one JSON object per line.</strong></p>
-<p>Fields: id, origin_id, start, end, duration, sample_rate,
-text, snr, gender (male/female/unknown), speaker, language.</p>
-<p><code>start</code>/<code>end</code> are the VAD segment boundaries in the original
-recording.  <code>origin_id</code> traces back to the source filename.</p>
+<p>Fields: id, audio_filepath, offset, duration, origin_id, start, end,
+sample_rate, text, gender (male/female/unknown), speaker, language,
+plus one field per metric (snr, pitch_mean, ...).</p>
+<p><code>audio_filepath</code> + <code>offset</code> + <code>duration</code> locate the audio and match
+the NeMo manifest convention. <code>start</code>/<code>end</code> are the segment
+boundaries in the original recording, and <code>origin_id</code> traces back to
+the source filename.</p>
 <ul>
 <li><strong>Device:</strong> cpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag slim &lt;yaml&gt;</code></li>
@@ -4695,7 +4957,52 @@ recording.  <code>origin_id</code> traces back to the source filename.</p>
 </code></pre></div>
 <hr />
 <h3 id="pack_kaldi"><code>pack_kaldi</code></h3>
-<p><strong>Export CutSet in Kaldi format (wav.scp, text, utt2spk, spk2utt).</strong></p>
+<p><strong>Export CutSet in Kaldi format (wav.scp, segments, text, utt2spk, spk2utt).</strong></p>
+<p><code>wav.scp</code> lists file names by default, which WeNet, FunASR and similar
+toolkits read in any format. Kaldi's own tools accept only 16-bit PCM WAV
+files, and VoxKitchen writes 32-bit WAV: set <code>ffmpeg_pipe: true</code> for them.</p>
+<ul>
+<li><strong>Device:</strong> cpu</li>
+<li><strong>Runtime:</strong> <code>vkit docker run --tag slim &lt;yaml&gt;</code></li>
+<li><strong>Produces audio:</strong> No</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>output_dir</code></td>
+<td>str | None</td>
+<td><code>None</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>ffmpeg_pipe</code></td>
+<td>bool</td>
+<td><code>False</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my_pack_kaldi</span>
+<span class="w">  </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pack_kaldi</span>
+<span class="w">  </span><span class="nt">args</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">output_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
+<span class="w">    </span><span class="nt">ffmpeg_pipe</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
+</code></pre></div>
+<hr />
+<h3 id="pack_lhotse"><code>pack_lhotse</code></h3>
+<p><strong>Export CutSet as Lhotse manifests (cuts, recordings, supervisions).</strong></p>
+<p>The output loads with <code>lhotse.load_manifest_lazy("cuts.jsonl.gz")</code> and works
+in k2/icefall recipes. Metrics and custom fields become custom fields of the
+Lhotse cut, e.g. <code>cut.snr</code>. Word alignments become the <code>word</code> alignment of
+the supervision they belong to.</p>
 <ul>
 <li><strong>Device:</strong> cpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag slim &lt;yaml&gt;</code></li>
@@ -4719,8 +5026,8 @@ recording.  <code>origin_id</code> traces back to the source filename.</p>
 </tr>
 </tbody>
 </table>
-<div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my_pack_kaldi</span>
-<span class="w">  </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pack_kaldi</span>
+<div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my_pack_lhotse</span>
+<span class="w">  </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pack_lhotse</span>
 <span class="w">  </span><span class="nt">args</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">output_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span>
 </code></pre></div>
@@ -4769,10 +5076,12 @@ recording.  <code>origin_id</code> traces back to the source filename.</p>
 <hr />
 <h3 id="pack_webdataset"><code>pack_webdataset</code></h3>
 <p><strong>Export CutSet as WebDataset tar shards with embedded audio.</strong></p>
+<p>Each sample has <code>audio.wav</code> and <code>metadata.json</code>. The sample key is the cut
+id with dots replaced by underscores; <code>metadata.json</code> has the id itself.</p>
 <ul>
 <li><strong>Device:</strong> cpu</li>
 <li><strong>Runtime:</strong> <code>vkit docker run --tag slim &lt;yaml&gt;</code></li>
-<li><strong>Produces audio:</strong> Yes</li>
+<li><strong>Produces audio:</strong> No</li>
 </ul>
 <table>
 <thead>
@@ -4866,10 +5175,10 @@ recording.  <code>origin_id</code> traces back to the source filename.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Docker-first speech data pipelines for clean, inspectable training datasets">
+        <meta name="description" content="Declarative speech data pipelines for clean, inspectable training datasets">
       
       
       
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/voxkitchen_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -647,6 +647,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#other-training-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other training code
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -770,6 +781,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/finetuning-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fine-tuning Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1363,6 +1402,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#other-training-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other training code
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1464,12 +1514,13 @@ then point <code>noise_dir</code> at it — or place any other noise dataset und
 <p>By default, the template writes the final dataset to <code>./output/hf_dataset</code>.
 The audio column is embedded in the HuggingFace Dataset's Arrow shard, so the
 final result is not a directory of standalone WAV files. Use
-<code>--keep-intermediates</code> or <code>gc_mode: keep</code> when you also need to preserve each
-stage's derived WAV files under <code>./work</code>.</p>
+<code>--keep-intermediates</code> or <code>gc_mode: keep</code> when you also need to preserve the
+derived WAV files of every stage under <code>./work</code> (by default only those of the
+last audio-producing stage are kept).</p>
 <p>Load the exported dataset with:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_from_disk</span>
 
-<span class="n">ds</span> <span class="o">=</span> <span class="n">load_from_disk</span><span class="p">(</span><span class="s2">&quot;./output/hf_dataset&quot;</span><span class="p">)</span>
+<span class="n">ds</span> <span class="o">=</span> <span class="n">load_from_disk</span><span class="p">(</span><span class="s2">"./output/hf_dataset"</span><span class="p">)</span>
 </code></pre></div>
 <p>Recent HuggingFace <code>datasets</code> versions decode <code>Audio</code> columns through
 <code>torchcodec</code>. If your training code needs <code>audio["array"]</code>, install it in the
@@ -1479,10 +1530,10 @@ training environment:</p>
 <p>For metadata checks or custom audio decoding, avoid automatic decode:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">Audio</span><span class="p">,</span> <span class="n">load_from_disk</span>
 
-<span class="n">ds</span> <span class="o">=</span> <span class="n">load_from_disk</span><span class="p">(</span><span class="s2">&quot;./output/hf_dataset&quot;</span><span class="p">)</span>
-<span class="n">ds</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cast_column</span><span class="p">(</span><span class="s2">&quot;audio&quot;</span><span class="p">,</span> <span class="n">Audio</span><span class="p">(</span><span class="n">decode</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
+<span class="n">ds</span> <span class="o">=</span> <span class="n">load_from_disk</span><span class="p">(</span><span class="s2">"./output/hf_dataset"</span><span class="p">)</span>
+<span class="n">ds</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">cast_column</span><span class="p">(</span><span class="s2">"audio"</span><span class="p">,</span> <span class="n">Audio</span><span class="p">(</span><span class="n">decode</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
 <span class="n">row</span> <span class="o">=</span> <span class="n">ds</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-<span class="n">audio_bytes</span> <span class="o">=</span> <span class="n">row</span><span class="p">[</span><span class="s2">&quot;audio&quot;</span><span class="p">][</span><span class="s2">&quot;bytes&quot;</span><span class="p">]</span>
+<span class="n">audio_bytes</span> <span class="o">=</span> <span class="n">row</span><span class="p">[</span><span class="s2">"audio"</span><span class="p">][</span><span class="s2">"bytes"</span><span class="p">]</span>
 </code></pre></div>
 <h2 id="customization">Customization</h2>
 <h3 id="for-chinese-asr">For Chinese ASR</h3>
@@ -1513,7 +1564,13 @@ training environment:</p>
 <div class="highlight"><pre><span></span><code><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pack</span>
 <span class="w">    </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pack_kaldi</span>
 </code></pre></div>
-<p>Produces <code>wav.scp</code>, <code>text</code>, <code>utt2spk</code>, <code>spk2utt</code> files.</p>
+<p>Produces <code>wav.scp</code>, <code>segments</code>, <code>text</code>, <code>utt2spk</code> and <code>spk2utt</code>.</p>
+<h3 id="other-training-code">Other training code</h3>
+<ul>
+<li><code>pack_lhotse</code> writes Lhotse manifests for k2, icefall and other Lhotse users.</li>
+<li><code>pack_finetune</code> with <code>target: qwen3-asr</code> writes the file that the Qwen3-ASR
+  fine-tuning script reads. See <a href="../../guides/finetuning-formats/">Fine-tuning Formats</a>.</li>
+</ul>
 
 
 
@@ -1563,10 +1620,10 @@ training environment:</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

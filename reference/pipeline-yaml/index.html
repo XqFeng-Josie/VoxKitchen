@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Docker-first speech data pipelines for clean, inspectable training datasets">
+        <meta name="description" content="Declarative speech data pipelines for clean, inspectable training datasets">
       
       
       
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/voxkitchen_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -599,6 +599,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/finetuning-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fine-tuning Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1438,14 +1466,14 @@ If you are choosing a starting point for a task, start with
 <a href="../../examples/">Examples &amp; Use Cases</a>. Use this page when you want to edit,
 extend, or write a pipeline YAML file directly.</p>
 <h2 id="full-schema">Full Schema</h2>
-<div class="highlight"><pre><span></span><code><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;0.1&quot;</span><span class="w">                          </span><span class="c1"># Required. Schema version.</span>
+<div class="highlight"><pre><span></span><code><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="s">"0.1"</span><span class="w">                          </span><span class="c1"># Required. Schema version.</span>
 <span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-pipeline</span><span class="w">                       </span><span class="c1"># Required. Pipeline name.</span>
-<span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;What</span><span class="nv"> </span><span class="s">this</span><span class="nv"> </span><span class="s">pipeline</span><span class="nv"> </span><span class="s">does&quot;</span><span class="w">  </span><span class="c1"># Optional.</span>
+<span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="s">"What</span><span class="nv"> </span><span class="s">this</span><span class="nv"> </span><span class="s">pipeline</span><span class="nv"> </span><span class="s">does"</span><span class="w">  </span><span class="c1"># Optional.</span>
 
 <span class="nt">work_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./work/${name}-${run_id}</span><span class="w">      </span><span class="c1"># Required. Output directory.</span>
 <span class="nt">num_gpus</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span><span class="w">                             </span><span class="c1"># Optional. GPU count (default: 1).</span>
 <span class="nt">num_cpu_workers</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">null</span><span class="w">                   </span><span class="c1"># Optional. CPU workers (default: auto).</span>
-<span class="nt">gc_mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">aggressive</span><span class="w">                     </span><span class="c1"># Optional. &quot;aggressive&quot; or &quot;keep&quot;.</span>
+<span class="nt">gc_mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">aggressive</span><span class="w">                     </span><span class="c1"># Optional. "aggressive" or "keep".</span>
 
 <span class="nt">ingest</span><span class="p">:</span><span class="w">                                 </span><span class="c1"># Required. How data enters the pipeline.</span>
 <span class="w">  </span><span class="nt">source</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">dir | manifest | recipe</span><span class="w">       </span><span class="c1"># Required. Ingest source type.</span>
@@ -1541,15 +1569,31 @@ the first <code>}</code> character.</p>
 <code>hifitts</code>, <code>aishell3</code>, <code>cnceleb</code>, <code>musan</code>, <code>thchs30</code>, <code>thorsten_voice</code></p>
 <h2 id="pipeline-execution">Pipeline Execution</h2>
 <h3 id="resume">Resume</h3>
-<p>Pipelines checkpoint after each stage. If a run crashes, re-running resumes from the last completed stage:</p>
-<div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w">                   </span><span class="c1"># Auto-resume</span>
-vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--resume-from<span class="w"> </span>asr<span class="w"> </span><span class="c1"># Force resume from specific stage</span>
+<p>Every stage writes a checkpoint. To continue a run that crashed or was
+interrupted:</p>
+<div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--resume<span class="w">          </span><span class="c1"># Continue the latest run</span>
+vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--resume-from<span class="w"> </span>asr<span class="w"> </span><span class="c1"># Re-run from a specific stage</span>
 </code></pre></div>
+<p>What happens without a flag depends on <code>work_dir</code>:</p>
+<ul>
+<li>With <code>${run_id}</code> in it (the templates do this), every invocation is a new run
+  in a new directory. <code>--resume</code> picks the latest existing one instead.</li>
+<li>With a fixed path, re-running continues in that directory. Completed stages are
+  reused.</li>
+</ul>
+<p>A completed stage is reused only while its configuration is unchanged. If you
+edit a stage, that stage and everything after it run again; earlier stages are
+kept. If audio they need was already garbage-collected, the run goes back to the
+stage that produces it. Input files are not compared: after adding or replacing
+audio under <code>ingest.args.root</code>, start a new run.</p>
 <h3 id="partial-execution">Partial Execution</h3>
 <div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--stop-at<span class="w"> </span>vad<span class="w">     </span><span class="c1"># Stop after VAD stage</span>
 </code></pre></div>
 <h3 id="garbage-collection">Garbage Collection</h3>
-<p>By default (<code>gc_mode: aggressive</code>), intermediate audio files are cleaned up after downstream stages finish. Use <code>--keep-intermediates</code> to preserve all derived audio.</p>
+<p>By default (<code>gc_mode: aggressive</code>), intermediate audio is deleted once no later
+stage needs it. The audio written by the last audio-producing stage is always
+kept, because the final manifest points at it. Use <code>--keep-intermediates</code> to
+preserve the audio of every stage.</p>
 <h2 id="pre-flight-validation">Pre-flight Validation</h2>
 <p>Before any data is processed — by <code>vkit validate</code>, by <code>vkit run</code> /
 <code>vkit docker run</code> (as a fail-fast gate ahead of the executor), and in
@@ -1590,10 +1634,10 @@ operator's <a href="../../architecture/#field-contracts">field contract</a>.</p>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">filter</span>
 <span class="w">    </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">quality_score_filter</span>
 <span class="w">    </span><span class="nt">args</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">conditions</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">&quot;metrics.snr</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">20&quot;</span><span class="p p-Indicator">]</span><span class="w">   </span><span class="c1"># ERROR: metrics.snr never written</span>
+<span class="w">      </span><span class="nt">conditions</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"metrics.snr</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">20"</span><span class="p p-Indicator">]</span><span class="w">   </span><span class="c1"># ERROR: metrics.snr never written</span>
 </code></pre></div>
 <p>Pre-flight reports:</p>
-<div class="highlight"><pre><span></span><code>error: stage &#39;filter&#39; (op &#39;quality_score_filter&#39;) requires &#39;metrics.snr&#39; but no upstream stage produces it
+<div class="highlight"><pre><span></span><code>error: stage 'filter' (op 'quality_score_filter') requires 'metrics.snr' but no upstream stage produces it
 </code></pre></div>
 <p><strong>Fix:</strong> add the producing stage before the filter:</p>
 <div class="highlight"><pre><span></span><code><span class="nt">stages</span><span class="p">:</span>
@@ -1604,7 +1648,7 @@ operator's <a href="../../architecture/#field-contracts">field contract</a>.</p>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">filter</span>
 <span class="w">    </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">quality_score_filter</span>
 <span class="w">    </span><span class="nt">args</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">conditions</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">&quot;metrics.snr</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">20&quot;</span><span class="p p-Indicator">]</span><span class="w">   </span><span class="c1"># OK</span>
+<span class="w">      </span><span class="nt">conditions</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"metrics.snr</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">20"</span><span class="p p-Indicator">]</span><span class="w">   </span><span class="c1"># OK</span>
 </code></pre></div>
 <p><strong>Skipping pre-flight:</strong> pass <code>--no-preflight</code> to <code>vkit validate</code>,
 <code>vkit run --dry-run</code>, or <code>vkit docker run</code> if you need to bypass the check
@@ -1673,10 +1717,10 @@ over the whole CutSet and fail atomically to avoid partial output directories.</
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

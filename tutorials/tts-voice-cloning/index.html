@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Docker-first speech data pipelines for clean, inspectable training datasets">
+        <meta name="description" content="Declarative speech data pipelines for clean, inspectable training datasets">
       
       
       
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/voxkitchen_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -777,6 +777,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/finetuning-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fine-tuning Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/operator-plugins/" class="md-nav__link">
         
   
@@ -1401,20 +1429,20 @@ TTS model? See <a href="../tts-training-data/">TTS Training Data</a>.</p>
 
 <span class="c1"># CosyVoice zero-shot — Mandarin reference + transcript</span>
 <span class="n">synthesize</span><span class="p">(</span>
-    <span class="s2">&quot;你好，这是克隆出来的声音。&quot;</span><span class="p">,</span>
-    <span class="s2">&quot;out.wav&quot;</span><span class="p">,</span>
-    <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;cosyvoice&quot;</span><span class="p">,</span>
-    <span class="n">reference_audio</span><span class="o">=</span><span class="s2">&quot;ref.wav&quot;</span><span class="p">,</span>
-    <span class="n">reference_text</span><span class="o">=</span><span class="s2">&quot;我是参考文本。&quot;</span><span class="p">,</span>
+    <span class="s2">"你好，这是克隆出来的声音。"</span><span class="p">,</span>
+    <span class="s2">"out.wav"</span><span class="p">,</span>
+    <span class="n">engine</span><span class="o">=</span><span class="s2">"cosyvoice"</span><span class="p">,</span>
+    <span class="n">reference_audio</span><span class="o">=</span><span class="s2">"ref.wav"</span><span class="p">,</span>
+    <span class="n">reference_text</span><span class="o">=</span><span class="s2">"我是参考文本。"</span><span class="p">,</span>
 <span class="p">)</span>
 
 <span class="c1"># Fish-Speech — reference + transcript, English</span>
 <span class="n">synthesize</span><span class="p">(</span>
-    <span class="s2">&quot;Hello, this is a cloned voice.&quot;</span><span class="p">,</span>
-    <span class="s2">&quot;out.wav&quot;</span><span class="p">,</span>
-    <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;fish_speech&quot;</span><span class="p">,</span>
-    <span class="n">reference_audio</span><span class="o">=</span><span class="s2">&quot;ref.wav&quot;</span><span class="p">,</span>
-    <span class="n">reference_text</span><span class="o">=</span><span class="s2">&quot;I am the reference, about five seconds long.&quot;</span><span class="p">,</span>
+    <span class="s2">"Hello, this is a cloned voice."</span><span class="p">,</span>
+    <span class="s2">"out.wav"</span><span class="p">,</span>
+    <span class="n">engine</span><span class="o">=</span><span class="s2">"fish_speech"</span><span class="p">,</span>
+    <span class="n">reference_audio</span><span class="o">=</span><span class="s2">"ref.wav"</span><span class="p">,</span>
+    <span class="n">reference_text</span><span class="o">=</span><span class="s2">"I am the reference, about five seconds long."</span><span class="p">,</span>
 <span class="p">)</span>
 </code></pre></div>
 <p>Run from inside an image that has the right engine installed:</p>
@@ -1426,7 +1454,7 @@ vkit<span class="w"> </span>docker<span class="w"> </span>shell<span class="w"> 
 text-only cuts, run a <code>tts_&lt;engine&gt;</code> stage that points at a reference
 WAV, then pack the results.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># yaml-language-server: $schema=https://raw.githubusercontent.com/XqFeng-Josie/VoxKitchen/main/docs/schemas/pipeline.schema.json</span>
-<span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;0.1&quot;</span>
+<span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="s">"0.1"</span>
 <span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tts-voice-cloning</span>
 <span class="nt">work_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./work/${name}</span>
 
@@ -1441,7 +1469,7 @@ WAV, then pack the results.</p>
 <span class="w">    </span><span class="nt">args</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">zero_shot</span>
 <span class="w">      </span><span class="nt">reference_audio</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./voices/alice_5s.wav</span>
-<span class="w">      </span><span class="nt">reference_text</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;我是参考文本，时长大约五秒。&quot;</span>
+<span class="w">      </span><span class="nt">reference_text</span><span class="p">:</span><span class="w"> </span><span class="s">"我是参考文本，时长大约五秒。"</span>
 
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pack</span>
 <span class="w">    </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pack_jsonl</span>
@@ -1521,7 +1549,7 @@ reference speaker's voice and language.</p>
 <span class="w">  </span><span class="nt">args</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">zero_shot</span>
 <span class="w">    </span><span class="nt">reference_audio</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./voices/alice_5s.wav</span><span class="w">   </span><span class="c1"># 3–10 second WAV</span>
-<span class="w">    </span><span class="nt">reference_text</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;我是参考文本，时长大约五秒。&quot;</span>
+<span class="w">    </span><span class="nt">reference_text</span><span class="p">:</span><span class="w"> </span><span class="s">"我是参考文本，时长大约五秒。"</span>
 </code></pre></div>
 <p>The transcript anchors timbre extraction; the model then synthesizes
 any new text in the same voice and language.</p>
@@ -1540,12 +1568,12 @@ output (or vice versa). No reference transcript needed.</p>
 <span class="w">  </span><span class="nt">op</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tts_fish_speech</span>
 <span class="w">  </span><span class="nt">args</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">reference_audio</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./voices/alice_5s.wav</span>
-<span class="w">    </span><span class="nt">reference_text</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;I</span><span class="nv"> </span><span class="s">am</span><span class="nv"> </span><span class="s">the</span><span class="nv"> </span><span class="s">reference,</span><span class="nv"> </span><span class="s">about</span><span class="nv"> </span><span class="s">five</span><span class="nv"> </span><span class="s">seconds</span><span class="nv"> </span><span class="s">long.&quot;</span>
+<span class="w">    </span><span class="nt">reference_text</span><span class="p">:</span><span class="w"> </span><span class="s">"I</span><span class="nv"> </span><span class="s">am</span><span class="nv"> </span><span class="s">the</span><span class="nv"> </span><span class="s">reference,</span><span class="nv"> </span><span class="s">about</span><span class="nv"> </span><span class="s">five</span><span class="nv"> </span><span class="s">seconds</span><span class="nv"> </span><span class="s">long."</span>
 <span class="w">    </span><span class="nt">seed</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">42</span><span class="w">                </span><span class="c1"># optional; locks token sampling</span>
 <span class="w">    </span><span class="nt">temperature</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.8</span>
 </code></pre></div>
 <p>Fish-Speech outputs 44.1 kHz audio and follows the reference accent
-across languages. It ships in its own <code>fish-speech</code> image (~57 GB);
+across languages. It ships in its own <code>fish-speech</code> image (31 GB download);
 use the <code>latest</code> image only when mixing Fish-Speech with other engines
 in one pipeline.</p>
 <h2 id="choosing-an-engine">Choosing An Engine</h2>
@@ -1642,10 +1670,10 @@ directory. The final manifest's recordings point at them.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

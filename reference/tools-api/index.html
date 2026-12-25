@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Docker-first speech data pipelines for clean, inspectable training datasets">
+        <meta name="description" content="Declarative speech data pipelines for clean, inspectable training datasets">
       
       
       
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/voxkitchen_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -599,6 +599,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/finetuning-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fine-tuning Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1430,106 +1458,106 @@ The supported user workflow for data processing remains YAML plus
 <span class="p">)</span>
 </code></pre></div>
 <h2 id="audio-info">Audio Info</h2>
-<div class="highlight"><pre><span></span><code><span class="n">info</span> <span class="o">=</span> <span class="n">audio_info</span><span class="p">(</span><span class="s2">&quot;recording.wav&quot;</span><span class="p">)</span>
-<span class="c1"># AudioInfo(path=&#39;recording.wav&#39;, sample_rate=16000, num_channels=1,</span>
-<span class="c1">#           num_samples=160000, duration=10.0, format=&#39;WAV&#39;)</span>
+<div class="highlight"><pre><span></span><code><span class="n">info</span> <span class="o">=</span> <span class="n">audio_info</span><span class="p">(</span><span class="s2">"recording.wav"</span><span class="p">)</span>
+<span class="c1"># AudioInfo(path='recording.wav', sample_rate=16000, num_channels=1,</span>
+<span class="c1">#           num_samples=160000, duration=10.0, format='WAV')</span>
 
 <span class="c1"># Detect upsampled audio</span>
-<span class="n">info</span> <span class="o">=</span> <span class="n">audio_info</span><span class="p">(</span><span class="s2">&quot;suspicious.wav&quot;</span><span class="p">,</span> <span class="n">estimate_real_sr</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Header: </span><span class="si">{</span><span class="n">info</span><span class="o">.</span><span class="n">sample_rate</span><span class="si">}</span><span class="s2"> Hz, real: </span><span class="si">{</span><span class="n">info</span><span class="o">.</span><span class="n">real_sample_rate</span><span class="si">}</span><span class="s2"> Hz&quot;</span><span class="p">)</span>
+<span class="n">info</span> <span class="o">=</span> <span class="n">audio_info</span><span class="p">(</span><span class="s2">"suspicious.wav"</span><span class="p">,</span> <span class="n">estimate_real_sr</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Header: </span><span class="si">{</span><span class="n">info</span><span class="o">.</span><span class="n">sample_rate</span><span class="si">}</span><span class="s2"> Hz, real: </span><span class="si">{</span><span class="n">info</span><span class="o">.</span><span class="n">real_sample_rate</span><span class="si">}</span><span class="s2"> Hz"</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="asr-transcription">ASR Transcription</h2>
-<div class="highlight"><pre><span></span><code><span class="n">segments</span> <span class="o">=</span> <span class="n">transcribe</span><span class="p">(</span><span class="s2">&quot;speech.wav&quot;</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s2">&quot;tiny&quot;</span><span class="p">)</span>
-<span class="c1"># [SpeechSegment(start=0.0, end=3.2, text=&quot;Hello world&quot;)]</span>
+<div class="highlight"><pre><span></span><code><span class="n">segments</span> <span class="o">=</span> <span class="n">transcribe</span><span class="p">(</span><span class="s2">"speech.wav"</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s2">"tiny"</span><span class="p">)</span>
+<span class="c1"># [SpeechSegment(start=0.0, end=3.2, text="Hello world")]</span>
 
 <span class="c1"># Different engines</span>
-<span class="n">segments</span> <span class="o">=</span> <span class="n">transcribe</span><span class="p">(</span><span class="s2">&quot;speech.wav&quot;</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;sensevoice&quot;</span><span class="p">)</span>     <span class="c1"># Chinese/multilingual</span>
-<span class="n">segments</span> <span class="o">=</span> <span class="n">transcribe</span><span class="p">(</span><span class="s2">&quot;speech.wav&quot;</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;paraformer&quot;</span><span class="p">)</span>      <span class="c1"># Chinese, fast</span>
-<span class="n">segments</span> <span class="o">=</span> <span class="n">transcribe</span><span class="p">(</span><span class="s2">&quot;speech.wav&quot;</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;wenet&quot;</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s2">&quot;wenetspeech&quot;</span><span class="p">)</span>
+<span class="n">segments</span> <span class="o">=</span> <span class="n">transcribe</span><span class="p">(</span><span class="s2">"speech.wav"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"sensevoice"</span><span class="p">)</span>     <span class="c1"># Chinese/multilingual</span>
+<span class="n">segments</span> <span class="o">=</span> <span class="n">transcribe</span><span class="p">(</span><span class="s2">"speech.wav"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"paraformer"</span><span class="p">)</span>      <span class="c1"># Chinese, fast</span>
+<span class="n">segments</span> <span class="o">=</span> <span class="n">transcribe</span><span class="p">(</span><span class="s2">"speech.wav"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"wenet"</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s2">"wenetspeech"</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="speech-detection-vad">Speech Detection (VAD)</h2>
-<div class="highlight"><pre><span></span><code><span class="n">segments</span> <span class="o">=</span> <span class="n">detect_speech</span><span class="p">(</span><span class="s2">&quot;recording.wav&quot;</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">&quot;silero&quot;</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="n">segments</span> <span class="o">=</span> <span class="n">detect_speech</span><span class="p">(</span><span class="s2">"recording.wav"</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"silero"</span><span class="p">)</span>
 <span class="c1"># [SpeechSegment(start=0.5, end=2.8), SpeechSegment(start=4.1, end=6.3)]</span>
 
 <span class="c1"># Lightweight alternative</span>
-<span class="n">segments</span> <span class="o">=</span> <span class="n">detect_speech</span><span class="p">(</span><span class="s2">&quot;recording.wav&quot;</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">&quot;webrtc&quot;</span><span class="p">)</span>
+<span class="n">segments</span> <span class="o">=</span> <span class="n">detect_speech</span><span class="p">(</span><span class="s2">"recording.wav"</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"webrtc"</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="quality-estimation">Quality Estimation</h2>
-<div class="highlight"><pre><span></span><code><span class="n">snr</span> <span class="o">=</span> <span class="n">estimate_snr</span><span class="p">(</span><span class="s2">&quot;noisy.wav&quot;</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="n">snr</span> <span class="o">=</span> <span class="n">estimate_snr</span><span class="p">(</span><span class="s2">"noisy.wav"</span><span class="p">)</span>
 <span class="c1"># 18.3 (dB)</span>
 
-<span class="n">bandwidth</span> <span class="o">=</span> <span class="n">estimate_bandwidth</span><span class="p">(</span><span class="s2">&quot;maybe_upsampled.wav&quot;</span><span class="p">)</span>
+<span class="n">bandwidth</span> <span class="o">=</span> <span class="n">estimate_bandwidth</span><span class="p">(</span><span class="s2">"maybe_upsampled.wav"</span><span class="p">)</span>
 <span class="c1"># 8000.0 (Hz — real content is 8kHz despite 16kHz header)</span>
 </code></pre></div>
 <h2 id="gender-classification">Gender Classification</h2>
-<div class="highlight"><pre><span></span><code><span class="n">result</span> <span class="o">=</span> <span class="n">classify_gender</span><span class="p">(</span><span class="s2">&quot;speaker.wav&quot;</span><span class="p">)</span>
-<span class="c1"># {&quot;gender&quot;: &quot;f&quot;, &quot;median_f0&quot;: 210.5, &quot;method&quot;: &quot;f0&quot;}</span>
+<div class="highlight"><pre><span></span><code><span class="n">result</span> <span class="o">=</span> <span class="n">classify_gender</span><span class="p">(</span><span class="s2">"speaker.wav"</span><span class="p">)</span>
+<span class="c1"># {"gender": "f", "median_f0": 210.5, "method": "f0"}</span>
 
-<span class="n">result</span> <span class="o">=</span> <span class="n">classify_gender</span><span class="p">(</span><span class="s2">&quot;speaker.wav&quot;</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">&quot;speechbrain&quot;</span><span class="p">)</span>
-<span class="c1"># {&quot;gender&quot;: &quot;m&quot;, &quot;method&quot;: &quot;speechbrain&quot;, ...}</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">classify_gender</span><span class="p">(</span><span class="s2">"speaker.wav"</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"speechbrain"</span><span class="p">)</span>
+<span class="c1"># {"gender": "m", "method": "speechbrain", ...}</span>
 </code></pre></div>
 <h2 id="audio-processing">Audio Processing</h2>
-<div class="highlight"><pre><span></span><code><span class="n">resample_audio</span><span class="p">(</span><span class="s2">&quot;input.wav&quot;</span><span class="p">,</span> <span class="s2">&quot;output_16k.wav&quot;</span><span class="p">,</span> <span class="n">target_sr</span><span class="o">=</span><span class="mi">16000</span><span class="p">)</span>
-<span class="n">normalize_loudness</span><span class="p">(</span><span class="s2">&quot;loud.wav&quot;</span><span class="p">,</span> <span class="s2">&quot;normalized.wav&quot;</span><span class="p">,</span> <span class="n">target_lufs</span><span class="o">=-</span><span class="mf">23.0</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="n">resample_audio</span><span class="p">(</span><span class="s2">"input.wav"</span><span class="p">,</span> <span class="s2">"output_16k.wav"</span><span class="p">,</span> <span class="n">target_sr</span><span class="o">=</span><span class="mi">16000</span><span class="p">)</span>
+<span class="n">normalize_loudness</span><span class="p">(</span><span class="s2">"loud.wav"</span><span class="p">,</span> <span class="s2">"normalized.wav"</span><span class="p">,</span> <span class="n">target_lufs</span><span class="o">=-</span><span class="mf">23.0</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="speaker-embedding">Speaker Embedding</h2>
-<div class="highlight"><pre><span></span><code><span class="n">emb</span> <span class="o">=</span> <span class="n">extract_speaker_embedding</span><span class="p">(</span><span class="s2">&quot;speaker.wav&quot;</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="n">emb</span> <span class="o">=</span> <span class="n">extract_speaker_embedding</span><span class="p">(</span><span class="s2">"speaker.wav"</span><span class="p">)</span>
 <span class="c1"># [0.12, -0.34, 0.56, ...]</span>
 
 <span class="c1"># Explicit SpeechBrain model</span>
-<span class="n">emb</span> <span class="o">=</span> <span class="n">extract_speaker_embedding</span><span class="p">(</span><span class="s2">&quot;speaker.wav&quot;</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">&quot;speechbrain&quot;</span><span class="p">,</span>
-                                 <span class="n">model</span><span class="o">=</span><span class="s2">&quot;speechbrain/spkrec-ecapa-voxceleb&quot;</span><span class="p">)</span>
+<span class="n">emb</span> <span class="o">=</span> <span class="n">extract_speaker_embedding</span><span class="p">(</span><span class="s2">"speaker.wav"</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"speechbrain"</span><span class="p">,</span>
+                                 <span class="n">model</span><span class="o">=</span><span class="s2">"speechbrain/spkrec-ecapa-voxceleb"</span><span class="p">)</span>
 </code></pre></div>
 <p>Runtime image for equivalent pipeline operators: <code>slim</code>.</p>
 <h2 id="speaker-similarity">Speaker Similarity</h2>
 <p>Compare a sample against a saved reference embedding (cosine, 0–1):</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># First, save a reference embedding (e.g. enrollment audio):</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
-<span class="n">ref</span> <span class="o">=</span> <span class="n">extract_speaker_embedding</span><span class="p">(</span><span class="s2">&quot;enroll.wav&quot;</span><span class="p">)</span>
-<span class="n">np</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&quot;reference.npy&quot;</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">))</span>
+<span class="n">ref</span> <span class="o">=</span> <span class="n">extract_speaker_embedding</span><span class="p">(</span><span class="s2">"enroll.wav"</span><span class="p">)</span>
+<span class="n">np</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"reference.npy"</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">))</span>
 
 <span class="c1"># Later, score new samples against it:</span>
-<span class="n">sim</span> <span class="o">=</span> <span class="n">compute_speaker_similarity</span><span class="p">(</span><span class="s2">&quot;test.wav&quot;</span><span class="p">,</span> <span class="s2">&quot;reference.npy&quot;</span><span class="p">)</span>
+<span class="n">sim</span> <span class="o">=</span> <span class="n">compute_speaker_similarity</span><span class="p">(</span><span class="s2">"test.wav"</span><span class="p">,</span> <span class="s2">"reference.npy"</span><span class="p">)</span>
 <span class="c1"># &gt; 0.65 → likely same speaker; &lt; 0.40 → likely different.</span>
 </code></pre></div>
 <p>Runtime image for equivalent pipeline operators: <code>slim</code>.</p>
 <h2 id="speech-enhancement">Speech Enhancement</h2>
-<div class="highlight"><pre><span></span><code><span class="n">enhance_speech</span><span class="p">(</span><span class="s2">&quot;noisy.wav&quot;</span><span class="p">,</span> <span class="s2">&quot;clean.wav&quot;</span><span class="p">,</span> <span class="n">aggressiveness</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="n">enhance_speech</span><span class="p">(</span><span class="s2">"noisy.wav"</span><span class="p">,</span> <span class="s2">"clean.wav"</span><span class="p">,</span> <span class="n">aggressiveness</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>
 </code></pre></div>
 <p>Runtime image for equivalent pipeline operators: <code>slim</code>.</p>
 <h2 id="forced-alignment">Forced Alignment</h2>
-<div class="highlight"><pre><span></span><code><span class="n">words</span> <span class="o">=</span> <span class="n">align_words</span><span class="p">(</span><span class="s2">&quot;speech.wav&quot;</span><span class="p">,</span> <span class="s2">&quot;hello world&quot;</span><span class="p">,</span> <span class="n">language</span><span class="o">=</span><span class="s2">&quot;English&quot;</span><span class="p">)</span>
-<span class="c1"># [{&quot;text&quot;: &quot;hello&quot;, &quot;start&quot;: 0.12, &quot;end&quot;: 0.58},</span>
-<span class="c1">#  {&quot;text&quot;: &quot;world&quot;, &quot;start&quot;: 0.62, &quot;end&quot;: 1.15}]</span>
+<div class="highlight"><pre><span></span><code><span class="n">words</span> <span class="o">=</span> <span class="n">align_words</span><span class="p">(</span><span class="s2">"speech.wav"</span><span class="p">,</span> <span class="s2">"hello world"</span><span class="p">,</span> <span class="n">language</span><span class="o">=</span><span class="s2">"English"</span><span class="p">)</span>
+<span class="c1"># [{"text": "hello", "start": 0.12, "end": 0.58},</span>
+<span class="c1">#  {"text": "world", "start": 0.62, "end": 1.15}]</span>
 
 <span class="c1"># Chinese</span>
-<span class="n">words</span> <span class="o">=</span> <span class="n">align_words</span><span class="p">(</span><span class="s2">&quot;speech.wav&quot;</span><span class="p">,</span> <span class="s2">&quot;你好世界&quot;</span><span class="p">,</span> <span class="n">language</span><span class="o">=</span><span class="s2">&quot;Chinese&quot;</span><span class="p">)</span>
+<span class="n">words</span> <span class="o">=</span> <span class="n">align_words</span><span class="p">(</span><span class="s2">"speech.wav"</span><span class="p">,</span> <span class="s2">"你好世界"</span><span class="p">,</span> <span class="n">language</span><span class="o">=</span><span class="s2">"Chinese"</span><span class="p">)</span>
 </code></pre></div>
 <p>Runtime image for equivalent pipeline operators: <code>asr</code>.</p>
 <h2 id="audio-tokenization">Audio Tokenization</h2>
 <p>Encode audio into discrete codec tokens for neural codec / audio LM use:</p>
-<div class="highlight"><pre><span></span><code><span class="n">tokens</span> <span class="o">=</span> <span class="n">tokenize_audio</span><span class="p">(</span><span class="s2">&quot;speech.wav&quot;</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s2">&quot;encodec&quot;</span><span class="p">,</span> <span class="n">bandwidth</span><span class="o">=</span><span class="mf">6.0</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="n">tokens</span> <span class="o">=</span> <span class="n">tokenize_audio</span><span class="p">(</span><span class="s2">"speech.wav"</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s2">"encodec"</span><span class="p">,</span> <span class="n">bandwidth</span><span class="o">=</span><span class="mf">6.0</span><span class="p">)</span>
 <span class="c1"># tokens is a list of token sequences, one per codebook layer.</span>
 
-<span class="n">tokens</span> <span class="o">=</span> <span class="n">tokenize_audio</span><span class="p">(</span><span class="s2">&quot;speech.wav&quot;</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s2">&quot;dac&quot;</span><span class="p">)</span>
+<span class="n">tokens</span> <span class="o">=</span> <span class="n">tokenize_audio</span><span class="p">(</span><span class="s2">"speech.wav"</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s2">"dac"</span><span class="p">)</span>
 </code></pre></div>
 <p>Runtime image for equivalent pipeline operators: <code>slim</code>.</p>
 <h2 id="tts-synthesis">TTS Synthesis</h2>
 <div class="highlight"><pre><span></span><code><span class="c1"># Kokoro — lightweight (82M), CPU-capable, 8 languages</span>
-<span class="n">synthesize</span><span class="p">(</span><span class="s2">&quot;Hello world!&quot;</span><span class="p">,</span> <span class="s2">&quot;hello.wav&quot;</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;kokoro&quot;</span><span class="p">)</span>
-<span class="n">synthesize</span><span class="p">(</span><span class="s2">&quot;你好，世界&quot;</span><span class="p">,</span> <span class="s2">&quot;zh.wav&quot;</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;kokoro&quot;</span><span class="p">,</span> <span class="n">language</span><span class="o">=</span><span class="s2">&quot;z&quot;</span><span class="p">)</span>
-<span class="n">synthesize</span><span class="p">(</span><span class="s2">&quot;Hello&quot;</span><span class="p">,</span> <span class="s2">&quot;slow.wav&quot;</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;kokoro&quot;</span><span class="p">,</span> <span class="n">speed</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
+<span class="n">synthesize</span><span class="p">(</span><span class="s2">"Hello world!"</span><span class="p">,</span> <span class="s2">"hello.wav"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"kokoro"</span><span class="p">)</span>
+<span class="n">synthesize</span><span class="p">(</span><span class="s2">"你好，世界"</span><span class="p">,</span> <span class="s2">"zh.wav"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"kokoro"</span><span class="p">,</span> <span class="n">language</span><span class="o">=</span><span class="s2">"z"</span><span class="p">)</span>
+<span class="n">synthesize</span><span class="p">(</span><span class="s2">"Hello"</span><span class="p">,</span> <span class="s2">"slow.wav"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"kokoro"</span><span class="p">,</span> <span class="n">speed</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
 
 <span class="c1"># ChatTTS — conversational, Chinese / English, GPU</span>
-<span class="n">synthesize</span><span class="p">(</span><span class="s2">&quot;你好世界&quot;</span><span class="p">,</span> <span class="s2">&quot;chat.wav&quot;</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;chattts&quot;</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
+<span class="n">synthesize</span><span class="p">(</span><span class="s2">"你好世界"</span><span class="p">,</span> <span class="s2">"chat.wav"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"chattts"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 
 <span class="c1"># CosyVoice2 — zero-shot voice cloning, GPU</span>
-<span class="n">synthesize</span><span class="p">(</span><span class="s2">&quot;你好&quot;</span><span class="p">,</span> <span class="s2">&quot;clone.wav&quot;</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;cosyvoice&quot;</span><span class="p">,</span>
-           <span class="n">reference_audio</span><span class="o">=</span><span class="s2">&quot;ref.wav&quot;</span><span class="p">,</span> <span class="n">reference_text</span><span class="o">=</span><span class="s2">&quot;参考文本&quot;</span><span class="p">)</span>
+<span class="n">synthesize</span><span class="p">(</span><span class="s2">"你好"</span><span class="p">,</span> <span class="s2">"clone.wav"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"cosyvoice"</span><span class="p">,</span>
+           <span class="n">reference_audio</span><span class="o">=</span><span class="s2">"ref.wav"</span><span class="p">,</span> <span class="n">reference_text</span><span class="o">=</span><span class="s2">"参考文本"</span><span class="p">)</span>
 
 <span class="c1"># Fish-Speech — zero-shot voice cloning, GPU</span>
-<span class="n">synthesize</span><span class="p">(</span><span class="s2">&quot;Hello&quot;</span><span class="p">,</span> <span class="s2">&quot;clone.wav&quot;</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">&quot;fish_speech&quot;</span><span class="p">,</span>
-           <span class="n">reference_audio</span><span class="o">=</span><span class="s2">&quot;ref.wav&quot;</span><span class="p">)</span>
+<span class="n">synthesize</span><span class="p">(</span><span class="s2">"Hello"</span><span class="p">,</span> <span class="s2">"clone.wav"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"fish_speech"</span><span class="p">,</span>
+           <span class="n">reference_audio</span><span class="o">=</span><span class="s2">"ref.wav"</span><span class="p">)</span>
 </code></pre></div>
 <table>
 <thead>
@@ -1616,10 +1644,10 @@ The supported user workflow for data processing remains YAML plus
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

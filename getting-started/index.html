@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Docker-first speech data pipelines for clean, inspectable training datasets">
+        <meta name="description" content="Declarative speech data pipelines for clean, inspectable training datasets">
       
       
       
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../assets/voxkitchen_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -317,21 +317,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#install-the-launcher" class="md-nav__link">
+  <a href="#install" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Install The Launcher
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#pull-a-runtime-image" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Pull A Runtime Image
+        Install
       
     </span>
   </a>
@@ -343,6 +332,17 @@
     <span class="md-ellipsis">
       
         Run The Demo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choose-where-to-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose Where To Run
       
     </span>
   </a>
@@ -734,6 +734,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/finetuning-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fine-tuning Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1211,21 +1239,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#install-the-launcher" class="md-nav__link">
+  <a href="#install" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Install The Launcher
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#pull-a-runtime-image" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Pull A Runtime Image
+        Install
       
     </span>
   </a>
@@ -1237,6 +1254,17 @@
     <span class="md-ellipsis">
       
         Run The Demo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#choose-where-to-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose Where To Run
       
     </span>
   </a>
@@ -1319,73 +1347,81 @@
 
 
 <h1 id="getting-started">Getting Started</h1>
-<p>VoxKitchen's recommended user path is Docker-first: install the lightweight
-<code>vkit</code> launcher locally, then run pipelines inside prebuilt Docker images.
-You do not need to install model dependencies on your host machine.</p>
-<h2 id="install-the-launcher">Install The Launcher</h2>
-<p>Requirements:</p>
-<ul>
-<li>Docker</li>
-<li>Python 3.10+ for the lightweight <code>vkit</code> CLI</li>
-</ul>
-<div class="highlight"><pre><span></span><code>pipx<span class="w"> </span>install<span class="w"> </span>voxkitchen<span class="w">      </span><span class="c1"># recommended — isolates the launcher</span>
+<h2 id="install">Install</h2>
+<div class="highlight"><pre><span></span><code>pipx<span class="w"> </span>install<span class="w"> </span>voxkitchen<span class="w">      </span><span class="c1"># recommended: isolated from your other packages</span>
 <span class="c1"># or</span>
 pip<span class="w"> </span>install<span class="w"> </span>voxkitchen
 </code></pre></div>
-<p>This installs only the lightweight launcher and inspection commands (a few MB,
-no torch / ASR / TTS dependencies). All pipeline runtime dependencies stay
-inside the prebuilt Docker images.</p>
-<h2 id="pull-a-runtime-image">Pull A Runtime Image</h2>
-<p>Start with the <code>slim</code> image for the demo. For your own pipelines, pick the
-smallest image that contains the operators you use. Mixed pipelines may need
-<code>latest</code>.</p>
-<div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>pull<span class="w"> </span>--tag<span class="w"> </span>slim
+<p>Python 3.10 or newer is all you need. The base install is small and contains no
+torch, ASR or TTS packages.</p>
+<h2 id="run-the-demo">Run The Demo</h2>
+<div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>demo
 </code></pre></div>
+<p>This creates <code>./voxkitchen-demo</code> with two short recordings (one of them noisy) and
+a pipeline, and runs it on your machine. Open <code>voxkitchen-demo/work/report.html</code> to
+listen to the segments that were kept and the one that was dropped.</p>
+<p>To try it on your own audio, copy files into <code>voxkitchen-demo/data/</code> and run:</p>
+<div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>voxkitchen-demo
+vkit<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--resume-from<span class="w"> </span>resample
+</code></pre></div>
+<h2 id="choose-where-to-run">Choose Where To Run</h2>
+<p><strong>On your machine</strong>, with <code>vkit run</code>. The base install covers resampling, VAD
+(<code>webrtc_vad</code>), loudness, SNR and clipping checks, filtering, and JSONL and Kaldi
+export. More operators need extras, for example
+<code>pip install "voxkitchen[asr,pack]"</code>. If something is missing, <code>vkit run</code> lists it
+before starting.</p>
+<p><strong>In Docker</strong>, with <code>vkit docker run</code>. ASR, diarization and TTS models have
+dependencies that conflict with each other, so the prebuilt images keep them in
+separate environments and include the models. Pick the smallest image that contains
+your operators:</p>
 <table>
 <thead>
 <tr>
 <th>Tag</th>
 <th>Use when</th>
+<th style="text-align: right;">Download</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>slim</code></td>
 <td>CPU-friendly cleaning, VAD, quality metrics, packing</td>
-</tr>
-<tr>
-<td><code>asr</code></td>
-<td>Faster-Whisper, FunASR, Qwen3-ASR, forced alignment</td>
+<td style="text-align: right;">1.6 GB</td>
 </tr>
 <tr>
 <td><code>diarize</code></td>
 <td>Pyannote speaker diarization</td>
+<td style="text-align: right;">7.9 GB</td>
 </tr>
 <tr>
 <td><code>tts</code></td>
 <td>Kokoro, ChatTTS, CosyVoice</td>
+<td style="text-align: right;">14.6 GB</td>
+</tr>
+<tr>
+<td><code>asr</code></td>
+<td>Faster-Whisper, FunASR, Qwen3-ASR, forced alignment</td>
+<td style="text-align: right;">14.6 GB</td>
 </tr>
 <tr>
 <td><code>fish-speech</code></td>
 <td>Fish-Speech isolated runtime</td>
+<td style="text-align: right;">31 GB</td>
 </tr>
 <tr>
 <td><code>latest</code></td>
 <td>Mixed pipelines across ASR, diarization, TTS, Fish-Speech, and core operators</td>
+<td style="text-align: right;">64 GB</td>
 </tr>
 </tbody>
 </table>
-<p>Not sure which image your YAML needs? Run <code>vkit validate pipeline.yaml</code>; it
-prints the recommended <code>vkit docker pull --tag ...</code> and run command.</p>
-<p>Command flags and tag behavior are listed in the <a href="../reference/cli/">CLI reference</a>.</p>
-<h2 id="run-the-demo">Run The Demo</h2>
-<p>The published image includes example pipelines and demo audio, so no
-repository clone is required for this quick start. Start with the <code>slim</code> demo;
-use <code>latest</code> later for pipelines that mix ASR, diarization, and TTS operators.</p>
-<div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>--tag<span class="w"> </span>slim<span class="w"> </span>examples/pipelines/demo-no-asr.yaml<span class="w"> </span>--dry-run
+<p><code>vkit validate pipeline.yaml</code> prints the image a pipeline needs. To check that
+Docker works, run the demo that ships inside the images:</p>
+<div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>pull<span class="w"> </span>--tag<span class="w"> </span>slim
 vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>--tag<span class="w"> </span>slim<span class="w"> </span>examples/pipelines/demo-no-asr.yaml
 vkit<span class="w"> </span>inspect<span class="w"> </span>run<span class="w"> </span>./work/demo-no-asr
 </code></pre></div>
+<p>Command flags and tag behavior are listed in the <a href="../reference/cli/">CLI reference</a>.</p>
 <h2 id="create-your-first-project">Create Your First Project</h2>
 <p>Use a template, put audio under <code>data/</code>, validate the plan, then run in
 Docker.</p>
@@ -1398,6 +1434,9 @@ vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </
 vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>--tag<span class="w"> </span>asr<span class="w"> </span>pipeline.yaml
 vkit<span class="w"> </span>inspect<span class="w"> </span>run<span class="w"> </span>work/
 </code></pre></div>
+<p>If a run is interrupted, add <code>--resume</code> to continue it. See
+<a href="../reference/pipeline-yaml/#resume">Resume</a> for what is reused after you edit a
+pipeline.</p>
 <p>Available templates:</p>
 <table>
 <thead>
@@ -1461,7 +1500,7 @@ details.</p>
 <h2 id="configuration">Configuration</h2>
 <p>Some operators require API tokens. Put them in <code>./.env</code>; <code>vkit docker run</code>
 passes that file into the container automatically.</p>
-<div class="highlight"><pre><span></span><code>cp<span class="w"> </span>.env.example<span class="w"> </span>.env
+<div class="highlight"><pre><span></span><code><span class="nb">echo</span><span class="w"> </span><span class="s1">'HF_TOKEN=hf_...'</span><span class="w"> </span>&gt;<span class="w"> </span>.env
 </code></pre></div>
 <table>
 <thead>
@@ -1538,10 +1577,10 @@ passes that file into the container automatically.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

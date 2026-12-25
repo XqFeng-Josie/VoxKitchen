@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Docker-first speech data pipelines for clean, inspectable training datasets">
+        <meta name="description" content="Declarative speech data pipelines for clean, inspectable training datasets">
       
       
       
@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/voxkitchen_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -27,10 +27,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -597,6 +597,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/finetuning-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fine-tuning Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1588,7 +1616,7 @@
 <p>Status: <strong>implemented</strong>. This page records the design rationale and the
 current runtime shape.</p>
 <h2 id="why">Why</h2>
-<p>A single Python environment cannot host all 52 operators. Concrete conflicts verified
+<p>A single Python environment cannot host all 55 operators. Concrete conflicts verified
 against wheel metadata:</p>
 <ul>
 <li><code>pyannote-audio&gt;=4.0</code> ⇒ <code>torch&gt;=2.8</code> and <code>numpy&gt;=2.1</code></li>
@@ -1615,7 +1643,7 @@ stage runs in.</p>
     diarize/      # GPU torch 2.4;  pyannote 3.x only — separate from asr so :diarize can ship small
     tts/          # GPU torch 2.4;  tts-kokoro/chattts/cosyvoice
     fish-speech/  # GPU torch 2.8;  tts-fish-speech (upstream pins torch 2.8 / numpy 2.1)
-  op_schemas.json   # every op&#39;s pydantic schema, keyed by op name
+  op_schemas.json   # every op's pydantic schema, keyed by op name
   op_env_map.json   # op name → env name
   model_cache/      # shared HF / torch / modelscope cache across envs
 </code></pre></div>
@@ -1643,7 +1671,7 @@ dispatches.</p>
         ▼
   for each stage:
       target_env = resolve_env(stage.op)
-      if target_env == &quot;core&quot;:
+      if target_env == "core":
           run in-process (existing CpuPoolExecutor / GpuPoolExecutor)
       else:
           write input cuts.jsonl.gz (already present from prior stage)
@@ -1663,7 +1691,7 @@ dispatches.</p>
 reads two small JSON files so the parent (core env) can decide dispatch for operators
 it cannot import.</p>
 <div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">resolve_env</span><span class="p">(</span><span class="n">op_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span> <span class="o">...</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">current_env</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span> <span class="o">...</span>  <span class="c1"># reads $VKIT_ENV, set by each venv&#39;s bin/activate</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">current_env</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span> <span class="o">...</span>  <span class="c1"># reads $VKIT_ENV, set by each venv's bin/activate</span>
 </code></pre></div>
 <p>Lookup order:
 1. <code>$VKIT_OP_ENV_MAP</code> (override for tests) →
@@ -1740,12 +1768,12 @@ without surprising builds.</p>
 <h2 id="dockerfile">Dockerfile</h2>
 <p>One <code>Dockerfile</code> with six BuildKit targets:</p>
 <ul>
-<li><code>target=slim</code>:        core env only, torch-cpu, ~13 GB</li>
-<li><code>target=asr</code>:         core + asr env,          ~48 GB</li>
-<li><code>target=diarize</code>:     core + diarize env (pyannote only), ~32 GB</li>
-<li><code>target=tts</code>:         core + tts env,          ~44 GB</li>
-<li><code>target=fish-speech</code>: core + fish-speech env (isolated torch 2.8, S2 cached), ~57 GB</li>
-<li><code>target=latest</code>:      all five envs merged,    ~123 GB</li>
+<li><code>target=slim</code>:        core env only, torch-cpu</li>
+<li><code>target=asr</code>:         core + asr env</li>
+<li><code>target=diarize</code>:     core + diarize env (pyannote only)</li>
+<li><code>target=tts</code>:         core + tts env</li>
+<li><code>target=fish-speech</code>: core + fish-speech env (isolated torch 2.8, S2 cached)</li>
+<li><code>target=latest</code>:      all five envs merged</li>
 </ul>
 <div class="highlight"><pre><span></span><code>FROM pytorch/pytorch:2.4.1-cuda12.4-cudnn9-runtime AS base
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
@@ -1757,7 +1785,7 @@ FROM base AS core-env
 RUN uv venv /opt/voxkitchen/envs/core --python 3.11 &amp;&amp; \
     uv pip install --python /opt/voxkitchen/envs/core/bin/python \
         -c docker/constraints/core.txt \
-        -e &quot;.[audio,segment,quality,pack,pitch,dnsmos,classify,enhance,codec,viz]&quot;
+        -e ".[audio,segment,quality,pack,pitch,dnsmos,classify,enhance,codec,viz]"
 # warmup + schema dump for core
 RUN /opt/voxkitchen/envs/core/bin/python scripts/warmup_models.py --group core
 RUN /opt/voxkitchen/envs/core/bin/python -m voxkitchen.runtime.dump_schemas \
@@ -1768,13 +1796,13 @@ FROM core-env AS slim
 RUN /opt/voxkitchen/envs/core/bin/python -m voxkitchen.runtime.merge_schemas \
         /tmp/schemas_core.json --out /opt/voxkitchen/op_schemas.json
 COPY docker/vkit-shim.sh /usr/local/bin/vkit
-ENTRYPOINT [&quot;vkit&quot;]
+ENTRYPOINT ["vkit"]
 
 FROM core-env AS asr-env
 RUN uv venv /opt/voxkitchen/envs/asr --python 3.11 &amp;&amp; \
     uv pip install --python /opt/voxkitchen/envs/asr/bin/python \
         -c docker/constraints/asr.txt \
-        -e &quot;.[audio,segment,quality,pack,pitch,dnsmos,classify,enhance,codec,viz,asr,whisper,funasr,align]&quot;
+        -e ".[audio,segment,quality,pack,pitch,dnsmos,classify,enhance,codec,viz,asr,whisper,funasr,align]"
 RUN /opt/voxkitchen/envs/asr/bin/python scripts/warmup_models.py --group asr
 RUN /opt/voxkitchen/envs/asr/bin/python -m voxkitchen.runtime.dump_schemas \
         --env asr --out /tmp/schemas_asr.json
@@ -1783,7 +1811,7 @@ FROM asr-env AS tts-env
 RUN uv venv /opt/voxkitchen/envs/tts --python 3.11 &amp;&amp; \
     uv pip install --python /opt/voxkitchen/envs/tts/bin/python \
         -c docker/constraints/tts.txt \
-        -e &quot;.[audio,segment,quality,pack,pitch,dnsmos,classify,enhance,codec,viz,tts-kokoro,tts-chattts,tts-cosyvoice]&quot;
+        -e ".[audio,segment,quality,pack,pitch,dnsmos,classify,enhance,codec,viz,tts-kokoro,tts-chattts,tts-cosyvoice]"
 RUN /opt/voxkitchen/envs/tts/bin/python scripts/warmup_models.py --group tts
 RUN /opt/voxkitchen/envs/tts/bin/python -m voxkitchen.runtime.dump_schemas \
         --env tts --out /tmp/schemas_tts.json
@@ -1794,7 +1822,7 @@ RUN /opt/voxkitchen/envs/core/bin/python -m voxkitchen.runtime.merge_schemas \
         --out /opt/voxkitchen/op_schemas.json
 RUN /opt/voxkitchen/envs/core/bin/vkit doctor --expect-all
 COPY docker/vkit-shim.sh /usr/local/bin/vkit
-ENTRYPOINT [&quot;vkit&quot;]
+ENTRYPOINT ["vkit"]
 </code></pre></div>
 <p>Build commands:</p>
 <div class="highlight"><pre><span></span><code>docker<span class="w"> </span>build<span class="w"> </span>--target<span class="w"> </span>latest<span class="w"> </span>-t<span class="w"> </span>voxkitchen:latest<span class="w"> </span>.
@@ -1917,10 +1945,10 @@ current env cannot import an operator directly.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

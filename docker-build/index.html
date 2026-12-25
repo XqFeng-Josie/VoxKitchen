@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Docker-first speech data pipelines for clean, inspectable training datasets">
+        <meta name="description" content="Declarative speech data pipelines for clean, inspectable training datasets">
       
       
       
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../assets/voxkitchen_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -599,6 +599,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/finetuning-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fine-tuning Formats
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1506,7 +1534,7 @@ BuildKit targets:</p>
 <tr>
 <th>Target</th>
 <th>What it contains</th>
-<th>Approx. size</th>
+<th>Download</th>
 <th>GPU</th>
 </tr>
 </thead>
@@ -1514,44 +1542,47 @@ BuildKit targets:</p>
 <tr>
 <td><code>slim</code></td>
 <td><code>core</code> venv only</td>
-<td>~13 GB</td>
+<td>1.6 GB</td>
 <td>no</td>
 </tr>
 <tr>
 <td><code>asr</code></td>
 <td>core + <code>asr</code> venv (faster-whisper / funasr / qwen3 / forced align)</td>
-<td>~48 GB</td>
+<td>14.6 GB</td>
 <td>yes</td>
 </tr>
 <tr>
 <td><code>diarize</code></td>
 <td>core + <code>diarize</code> venv (pyannote only)</td>
-<td>~32 GB</td>
+<td>7.9 GB</td>
 <td>yes</td>
 </tr>
 <tr>
 <td><code>tts</code></td>
 <td>core + <code>tts</code> venv (kokoro / ChatTTS / CosyVoice)</td>
-<td>~44 GB</td>
+<td>14.6 GB</td>
 <td>yes</td>
 </tr>
 <tr>
 <td><code>fish-speech</code></td>
 <td>core + <code>fish-speech</code> venv (torch 2.8 stack, S2 model cached)</td>
-<td>~57 GB</td>
+<td>31 GB</td>
 <td>yes</td>
 </tr>
 <tr>
 <td><code>latest</code></td>
 <td>all 5 envs merged in one image</td>
-<td>~123 GB</td>
+<td>64 GB</td>
 <td>yes</td>
 </tr>
 </tbody>
 </table>
-<p>Base image for GPU targets: <code>pytorch/pytorch:2.4.1-cuda12.4</code>. Slim uses
-<code>torch==2.4.1+cpu</code> inside the same base image; the CUDA libs are unused
-and can be ignored on CPU-only hosts.</p>
+<p>Sizes are compressed; on disk an image takes two to three times as much. The
+figures for <code>fish-speech</code> and <code>latest</code> are from 0.3.1.</p>
+<p>Base image for GPU targets: <code>pytorch/pytorch:2.4.1-cuda12.4</code>. <code>vkit docker build
+slim</code> and the release script build slim on <code>python:3.11-slim-bookworm</code> instead
+(<code>--build-arg BASE_IMAGE=...</code>), because it uses <code>torch==2.4.1+cpu</code> and needs no
+CUDA libraries.</p>
 <p>The five venvs are isolated:</p>
 <ul>
 <li><code>core</code> / <code>asr</code> / <code>diarize</code> / <code>tts</code> share a torch 2.4 + numpy 1.x stack.</li>
@@ -1568,7 +1599,7 @@ and can be ignored on CPU-only hosts.</p>
 wheels into its <code>core</code> venv and is runnable without a GPU; the base image's
 CUDA libraries are unused there.</p>
 <h2 id="why-one-image-with-multiple-envs">Why one image with multiple envs?</h2>
-<p>A single Python environment cannot host all 52 operators — <code>pyannote.audio&gt;=4.0</code>
+<p>A single Python environment cannot host all 55 operators — <code>pyannote.audio&gt;=4.0</code>
 wants <code>torch&gt;=2.8 + numpy&gt;=2.1</code>, <code>funasr + modelscope</code> are capped at the
 <code>transformers&lt;5 / numpy&lt;2</code> stack, and the four TTS engines each pull transitive
 deps that fight the ASR stack on <code>transformers</code> / <code>ctranslate2</code> versions.</p>
@@ -1586,33 +1617,31 @@ existing on-disk checkpoints.</p>
 docker<span class="w"> </span>build<span class="w"> </span>--target<span class="w"> </span>latest<span class="w"> </span>-f<span class="w"> </span>docker/Dockerfile<span class="w"> </span>-t<span class="w"> </span>voxkitchen:latest<span class="w"> </span>.
 </code></pre></div>
 <p><code>vkit docker build &lt;target&gt;</code> is the preferred local wrapper. It runs the same
-Dockerfile build and defaults Docker client scratch paths to <code>./.docker</code>:</p>
+Dockerfile build, picks the small CPU base image for <code>slim</code>, and defaults Docker
+client scratch paths to <code>./.docker</code>:</p>
 <ul>
-<li><code>DOCKER_CONFIG=./.docker/config</code></li>
 <li><code>TMPDIR=./.docker/tmp</code></li>
 <li><code>BUILDX_CONFIG=./.docker/buildx</code></li>
 <li><code>XDG_CACHE_HOME=./.docker/cache</code></li>
 </ul>
 <p>Override the base directory with <code>VKIT_DOCKER_WORK_DIR</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="nv">VKIT_DOCKER_WORK_DIR</span><span class="o">=</span>/data2/xiaoqinfeng/workdir/VoxKitchen/.docker<span class="w"> </span><span class="se">\</span>
+<div class="highlight"><pre><span></span><code><span class="nv">VKIT_DOCKER_WORK_DIR</span><span class="o">=</span>/data/voxkitchen-docker<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>vkit<span class="w"> </span>docker<span class="w"> </span>build<span class="w"> </span>asr
 </code></pre></div>
-<p>The release script uses the same default before building and pushing images.
-If <code>DOCKER_CONFIG</code> is project-local, log in to GHCR with the same config:</p>
-<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>.docker/config
-<span class="nv">DOCKER_CONFIG</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$PWD</span><span class="s2">/.docker/config&quot;</span><span class="w"> </span>docker<span class="w"> </span>login<span class="w"> </span>ghcr.io
-</code></pre></div>
-<p>Important: these variables move Docker CLI temp/config/cache files only. Image
+<p>Your Docker login stays in its normal place (<code>~/.docker</code>). Never point
+<code>DOCKER_CONFIG</code> at a directory inside the repository: the repository is the
+build context.</p>
+<p>Important: these variables move Docker CLI temp and cache files only. Image
 layers and BuildKit layer cache are stored by the Docker daemon's <code>data-root</code>,
 which is commonly <code>/var/lib/docker</code> and may still fill <code>/</code>. To move that data,
 configure Docker daemon storage, for example:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="nt">&quot;data-root&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;/data2/xiaoqinfeng/docker-data&quot;</span>
+<span class="w">  </span><span class="nt">"data-root"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/data/docker"</span>
 <span class="p">}</span>
 </code></pre></div>
 <p>Put that in <code>/etc/docker/daemon.json</code> and restart Docker. Use a path outside
 the repository; daemon layer storage is much larger than <code>./.docker</code>.</p>
-<p>Each build ends with a per-env <code>vkit doctor --expect &lt;env&gt;</code> smoke test. If any
+<p>Each build ends with a per-env <code>vkit doctor --expect &lt;env&gt; --check-imports</code> smoke test. If any
 expected operator fails to register in its env, the build fails loudly rather
 than shipping an image that <em>looks</em> healthy but breaks at runtime.</p>
 <h2 id="faster-rebuilds-buildkit-cache-ghcr-layer-cache">Faster rebuilds (BuildKit cache + GHCR layer cache)</h2>
@@ -1752,9 +1781,12 @@ Dockerfile edits accordingly if you find yourself paying for it often.</p>
 <h2 id="including-the-pyannote-diarization-model-at-build-time">Including the pyannote diarization model at build time</h2>
 <p><code>pyannote/speaker-diarization-3.1</code> is gated. Two approaches:</p>
 <p><strong>(a)</strong> Supply the token during build — the model is baked into the image:</p>
-<div class="highlight"><pre><span></span><code>docker<span class="w"> </span>build<span class="w"> </span>--target<span class="w"> </span>latest<span class="w"> </span>--build-arg<span class="w"> </span><span class="nv">HF_TOKEN</span><span class="o">=</span>hf_xxx<span class="w"> </span><span class="se">\</span>
+<div class="highlight"><pre><span></span><code><span class="nv">HF_TOKEN</span><span class="o">=</span>hf_xxx<span class="w"> </span>docker<span class="w"> </span>build<span class="w"> </span>--target<span class="w"> </span>latest<span class="w"> </span>--secret<span class="w"> </span><span class="nv">id</span><span class="o">=</span>hf_token,env<span class="o">=</span>HF_TOKEN<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>-f<span class="w"> </span>docker/Dockerfile<span class="w"> </span>-t<span class="w"> </span>voxkitchen:latest<span class="w"> </span>.
 </code></pre></div>
+<p>The token is a build secret, so it is not stored in the image or its history.
+Changing it does not invalidate the layer cache; add
+<code>--no-cache-filter asr-env,diarize-env</code> if an earlier build ran without it.</p>
 <p><strong>(b)</strong> Omit at build — pass <code>HF_TOKEN</code> at run time, pyannote downloads on
 first use:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Put HF_TOKEN=hf_xxx in ./.env, then run through the vkit wrapper.</span>
@@ -1821,7 +1853,7 @@ image and run again.</p>
 <div class="highlight"><pre><span></span><code>docker<span class="w"> </span>build<span class="w"> </span>--target<span class="w"> </span>core-env<span class="w"> </span>-f<span class="w"> </span>docker/Dockerfile<span class="w"> </span>-t<span class="w"> </span>vk:debug<span class="w"> </span>.
 docker<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>-it<span class="w"> </span>vk:debug<span class="w"> </span>bash
 <span class="c1"># inside:</span>
-uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--python<span class="w"> </span>/opt/voxkitchen/envs/core/bin/python<span class="w"> </span>-e<span class="w"> </span><span class="s2">&quot;.[asr,funasr]&quot;</span>
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--python<span class="w"> </span>/opt/voxkitchen/envs/core/bin/python<span class="w"> </span>-e<span class="w"> </span><span class="s2">".[asr,funasr]"</span>
 </code></pre></div>
 <ol>
 <li><code>warmup_*.json</code> being empty / missing in a built image means warmup
@@ -1886,10 +1918,10 @@ uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </s
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
