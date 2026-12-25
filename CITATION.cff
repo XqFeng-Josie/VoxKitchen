@@ -1,10 +1,10 @@
 cff-version: 1.2.0
 message: "If you use VoxKitchen in your research, please cite it as below."
-title: "VoxKitchen: a declarative, Docker-first speech data processing toolkit"
+title: "VoxKitchen: a declarative speech data processing toolkit"
 abstract: >-
   VoxKitchen turns raw speech recordings into clean, inspectable training
   datasets. It handles the repetitive audio prep around ASR, TTS, speaker
-  analysis, and data cleaning through a single Docker-backed YAML pipeline:
+  analysis, and data cleaning through a single YAML pipeline:
   convert, segment, label, filter, and export with 50+ built-in operators,
   resumable checkpoints, and full provenance tracking.
 type: software
@@ -15,8 +15,8 @@ authors:
 repository-code: "https://github.com/XqFeng-Josie/VoxKitchen"
 url: "https://github.com/XqFeng-Josie/VoxKitchen"
 license: Apache-2.0
-version: "0.3.0"
-date-released: "2026-05-21"
+version: "0.3.1"
+date-released: "2026-06-12"
 keywords:
   - speech
   - audio

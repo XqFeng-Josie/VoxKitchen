@@ -6,17 +6,15 @@ pipelines for quick checks, demos, and advanced operator combinations.
 
 ## Quick Demo
 
-The published Docker images include demo pipelines and demo audio, so you can
-try VoxKitchen without cloning the repository:
+`vkit demo` runs a small pipeline on bundled audio with nothing but the base
+install. To check that Docker, mounts and images work on your machine, run the
+demo pipeline that ships inside the images:
 
 ```bash
 vkit docker run --tag slim examples/pipelines/demo-no-asr.yaml --dry-run
 vkit docker run --tag slim examples/pipelines/demo-no-asr.yaml
 vkit inspect run ./work/demo-no-asr
 ```
-
-Use this path to check that Docker, mounts, checkpoints, reports, and inspect
-commands work on your machine.
 
 ## Start From A Template
 
@@ -53,6 +51,7 @@ the files locally.
 | `demo-no-asr.yaml` | Small CPU-friendly demo with bundled audio | `slim` |
 | `demo-full.yaml` | Full demo with VAD, quality metrics, ASR, gender, filtering | `asr` |
 | `dir-resample-pack.yaml` | Directory ingest, resample, normalize, Kaldi export | `slim` |
+| `lhotse-export.yaml` | Export with Lhotse manifests | `slim` |
 | `data-cleaning.yaml` | Quality metrics, dedup, filtering, JSONL export | `slim` |
 | `asr-training-data.yaml` | VAD, augmentation, ASR labeling, HuggingFace export | `asr` |
 | `librispeech-asr.yaml` | Recipe ingest from LibriSpeech, ASR, quality filter | `asr` |
@@ -60,6 +59,7 @@ the files locally.
 | `forced-align.yaml` | Word alignment for existing text/audio | `asr` |
 | `speaker-analysis.yaml` | VAD, diarization, speaker/language annotations | `latest` |
 | `speaker-embed.yaml` | Extract speaker embeddings from speech segments | `slim` |
+| `podcast-to-tts.yaml` | Podcasts and meetings to transcribed single-speaker clips | `latest` |
 | `tts-data-prep.yaml` | Clean, segment, transcribe, align, and pack TTS data | `asr` |
 | `tts-synthesis.yaml` | Run a TTS synthesis operator | `tts` |
 | `tts-speaker-filter.yaml` | Filter or inspect data by speaker metadata | `slim` |

@@ -1,8 +1,7 @@
 ---
 name: voxkitchen
 description: >
-  Agent guide for VoxKitchen, a Docker-first declarative speech data processing
-  toolkit. Use this skill when the user asks to design, validate, run, debug,
+  Agent guide for VoxKitchen, a declarative speech data processing toolkit. Use this skill when the user asks to design, validate, run, debug,
   or explain VoxKitchen YAML pipelines; choose operators for ASR, TTS, speaker
   analysis, data cleaning, augmentation, quality filtering, or dataset packing;
   use the vkit CLI; download supported speech datasets; inspect pipeline output;
@@ -13,11 +12,12 @@ description: >
 
 # VoxKitchen Skill
 
-VoxKitchen users write a YAML pipeline and run it through the lightweight
-`vkit` launcher inside prebuilt Docker runtimes. The default user path is:
+VoxKitchen users write a YAML pipeline and run it with `vkit`, either on their
+machine (`vkit run`) or inside prebuilt Docker runtimes (`vkit docker run`):
 
 ```bash
 pipx install voxkitchen      # or: pip install voxkitchen
+vkit demo                    # works without Docker, GPU or downloads
 vkit validate pipeline.yaml
 vkit docker pull --tag <recommended-tag>
 vkit docker run --tag <recommended-tag> pipeline.yaml
@@ -28,21 +28,22 @@ vkit inspect run work/
 recommended Docker image for that pipeline. Prefer those commands over asking
 users to choose an image manually.
 
-No repository clone is required for the quick start; the published Docker
-images include the demo pipeline and demo audio. Recommend cloning the repo only
+No repository clone is required for the quick start. Recommend cloning the repo only
 when users want to inspect or modify examples, use the bundled `skill/`, build
 images locally, or contribute code.
 
 ## Product Boundaries
 
-- Host `vkit` is a launcher and inspection tool. User pipeline execution should
-  use `vkit docker run`, not local `vkit run`.
+- `vkit run` is fine for pipelines whose operators need only the base install or
+  a few extras: resampling, `webrtc_vad`, loudness, SNR, clipping, filtering,
+  JSONL and Kaldi export. It checks dependencies before starting and prints how to
+  fix what is missing.
+- Use `vkit docker run` for ASR, diarization and TTS operators, whose
+  dependencies conflict with each other.
 - Dataset downloads should use `vkit docker download`, which defaults to the
   `slim` image and writes under `./data`.
-- Do not recommend `pip install voxkitchen[...]`, pip extras, raw `docker run`,
-  or custom image builds for normal users.
-- Mention local installs, `vkit run`, `vkit docker build`, or dependency groups
-  only when the user is explicitly doing contributor or image-maintainer work.
+- Do not recommend raw `docker run` or custom image builds for normal users.
+- Mention `vkit docker build` only for contributor or image-maintainer work.
 - Use `./data`, `./work`, and `./output` paths in examples. Avoid `/data/...`
   unless the user is intentionally discussing container internals.
 
@@ -55,8 +56,10 @@ Ask only for missing information that changes the YAML:
 - Goal: cleaning, ASR training data, TTS data preparation, speaker analysis,
   augmentation, or a custom workflow.
 - Source: local audio directory, existing manifest, or supported recipe.
-- Output format: `pack_jsonl`, `pack_huggingface`, `pack_kaldi`,
-  `pack_webdataset`, `pack_parquet`, or just `pack_manifest`.
+- Output format: `pack_finetune` if the data is for a named project (`target:` f5-tts,
+  gpt-sovits, qwen3-tts, qwen3-asr, voxcpm, cosyvoice, piper or ljspeech), else
+  `pack_jsonl`, `pack_huggingface`, `pack_kaldi`, `pack_lhotse`, `pack_webdataset`,
+  `pack_parquet`, or just `pack_manifest`.
 - Quality constraints: duration range, SNR, clipping, DNSMOS/UTMOS, language,
   speaker labels, or text availability.
 
@@ -99,7 +102,7 @@ vkit docker download ljspeech --root ./data/ljspeech
 vkit docker download aishell --root ./data/aishell
 vkit docker download aishell3 --root ./data/aishell3
 vkit docker download cnceleb --root ./data/cnceleb
-vkit docker download fleurs --root ./data/fleurs --subsets en_us,zh_cn
+vkit docker download fleurs --root ./data/fleurs --subsets en_us,cmn_hans_cn
 vkit docker download musan --root ./data/musan
 vkit docker download libritts_r --root ./data/libritts_r
 vkit docker download hifitts --root ./data/hifitts
@@ -124,7 +127,8 @@ vkit inspect errors work/
 Resume or stop at stages through the Docker wrapper:
 
 ```bash
-vkit docker run --tag asr pipeline.yaml --resume-from vad
+vkit docker run --tag asr pipeline.yaml --resume            # continue the latest run
+vkit docker run --tag asr pipeline.yaml --resume-from vad   # re-run from a stage
 vkit docker run --tag asr pipeline.yaml --stop-at asr
 ```
 
@@ -176,7 +180,7 @@ Rules for generated YAML:
 
 Load these only when needed:
 
-- `references/cli-reference.md`: Docker-first CLI commands and image guidance.
+- `references/cli-reference.md`: CLI commands and image guidance.
 - `references/operators.md`: operator selection guide and common YAML snippets.
 
 When working inside the VoxKitchen repository, prefer the live project docs if

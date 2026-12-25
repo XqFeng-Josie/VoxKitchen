@@ -1,18 +1,18 @@
 # System Architecture
 
-> Operators: 52 across 8 categories.
+> Operators: 55 across 8 categories.
 
 ## Overview
 
-VoxKitchen is a Docker-first speech data pipeline toolkit. Users write a YAML
-pipeline, run `vkit docker run`, and get training-ready datasets with full
-provenance tracking.
+VoxKitchen is a declarative speech data pipeline toolkit. Users write a YAML
+pipeline, run it with `vkit run` or `vkit docker run`, and get training-ready
+datasets with full provenance tracking.
 
 **Core metaphor:** pipeline.yaml is a recipe, operators are cooking steps, ingest recipes are ingredient prep, `pack` is plating.
 
 **Target users:** Speech researchers (ASR, TTS, speaker recognition, speech LLMs).
 
-**Key guarantees:** Reproducible, resumable, inspectable pipelines. Every stage checkpoints to disk; crashes resume from the last completed stage.
+**Key guarantees:** Reproducible, resumable, inspectable pipelines. Every stage checkpoints to disk; `--resume` continues from the last completed stage.
 
 ---
 
@@ -23,7 +23,7 @@ CLI Layer           (cli/)           User-facing commands
     |
 Pipeline Layer      (pipeline/)      Orchestration, execution, GC
     |
-Operator Layer      (operators/)     52 built-in transformations
+Operator Layer      (operators/)     55 built-in transformations
     |
 Schema Layer        (schema/)        Pydantic v2 data models
 ```
@@ -125,17 +125,17 @@ Third-party: `entry_points` group `voxkitchen.operators` (lazy discovery on firs
 
 Optional deps wrapped in `try/except ImportError` -- missing packages don't crash the core.
 
-### Operator Catalog (52 operators, 8 categories)
+### Operator Catalog (55 operators, 8 categories)
 
 | Category | Count | Operators |
 |----------|-------|-----------|
 | **Audio** | 5 | `resample`, `ffmpeg_convert`, `channel_merge`, `loudness_normalize`, `identity` |
-| **Segmentation** | 4 | `silero_vad`, `webrtc_vad`, `fixed_segment`, `silence_split` |
+| **Segmentation** | 5 | `silero_vad`, `webrtc_vad`, `fixed_segment`, `silence_split`, `speaker_segment` |
 | **Augmentation** | 4 | `speed_perturb`, `volume_perturb`, `noise_augment`, `reverb_augment` |
 | **Synthesize** | 4 | `tts_kokoro`, `tts_chattts`, `tts_cosyvoice`, `tts_fish_speech` |
 | **Annotation** | 18 | `faster_whisper_asr`, `whisper_openai_asr`, `whisperx_asr`, `paraformer_asr`, `sensevoice_asr`, `wenet_asr`, `qwen3_asr`, `pyannote_diarize`, `speechbrain_langid`, `whisper_langid`, `gender_classify`, `speaker_embed`, `speech_enhance`, `forced_align`, `emotion_recognize`, `normalize_text`, `codec_tokenize`, `mel_extract` |
 | **Quality** | 11 | `snr_estimate`, `dnsmos_score`, `utmos_score`, `pitch_stats`, `clipping_detect`, `bandwidth_estimate`, `duration_filter`, `audio_fingerprint_dedup`, `quality_score_filter`, `speaker_similarity`, `cer_wer` |
-| **Pack** | 6 | `pack_manifest`, `pack_jsonl`, `pack_huggingface`, `pack_webdataset`, `pack_parquet`, `pack_kaldi` |
+| **Pack** | 8 | `pack_manifest`, `pack_jsonl`, `pack_huggingface`, `pack_webdataset`, `pack_parquet`, `pack_kaldi`, `pack_lhotse`, `pack_finetune` |
 
 ### Field Contracts
 
@@ -176,7 +176,7 @@ stage can rely on them unconditionally.
 - `snr_estimate`: `reads=[audio]`, `writes=[metrics.snr]`
 - `faster_whisper_asr`: `reads=[audio]`, `writes=[supervisions.text, supervisions.language]`
 - `forced_align`: `reads=[audio, supervisions.text]`, `writes=[custom.word_alignments, custom.forced_align_model]`
-- `silero_vad`: `reads=[audio]`, `clears=[supervisions.text, supervisions.language, supervisions.speaker, supervisions.gender, metrics.*]`
+- `silero_vad`: `reads=[audio]`, `clears=[supervisions.text, supervisions.language, supervisions.speaker, supervisions.gender, metrics.*, ...]` plus the `custom` fields that describe the whole input, such as `custom.word_alignments` and `custom.reference_text` (listed in `voxkitchen/operators/custom_fields.py`)
 
 ### Operator Patterns
 
@@ -229,7 +229,7 @@ vkit docker run pipeline.yaml
 [Loader] YAML -> PipelineSpec (Pydantic validation + interpolation)
   |
   v
-[Runner] Resume check -> find last completed stage
+[Runner] Resume check -> first stage that is missing or whose config changed
   |
   v
 [Ingest] DirScan | Manifest | Recipe -> initial CutSet
@@ -270,29 +270,35 @@ work_dir/
 
 **CpuPoolExecutor:** `multiprocessing.Pool` with spawn context. Shards CutSet, runs operator per shard. Config passed as JSON (not pickled) for cross-process safety.
 
-**GpuPoolExecutor:** Spawns N subprocesses, each pinned to one GPU via `CUDA_VISIBLE_DEVICES=i` before torch import. Operator sees `cuda:0`.
+**GpuPoolExecutor:** Spawns N subprocesses, each pinned to one GPU via `CUDA_VISIBLE_DEVICES` before torch import. Operator sees `cuda:0`. An existing `CUDA_VISIBLE_DEVICES` is respected: workers only use the devices it lists.
 
 Operators with `parallelizable = False` run once over the full CutSet. This is
 used for batch exporters such as `pack_huggingface`, where multiple workers
 would otherwise write the same output directory.
 
 **Error handling:** If a sharded stage fails, retries cut-by-cut. Bad cuts are
-logged to `_errors.jsonl`, and a clean rerun removes stale error files. Batch
+logged to `_errors.jsonl`, and a clean rerun removes stale error files. If every
+cut in a stage fails, the stage fails and the run stops. Batch
 stages with `parallelizable = False` fail atomically instead of falling back to
 per-cut retries.
 
 ### Resume & Checkpointing
 
-A stage is complete iff both `cuts.jsonl.gz` and `_SUCCESS` exist. `_SUCCESS` is written atomically after the manifest is fully flushed.
+A stage is complete iff `cuts.jsonl.gz` and `_SUCCESS` exist and the fingerprint
+stored in `_SUCCESS` matches the current YAML. The fingerprint covers the ingest
+block and the operator and args of the stage and all stages before it, so editing
+one stage invalidates that stage and everything after it. `_SUCCESS` is written
+atomically after the manifest is fully flushed.
 
 ```bash
-vkit docker run pipeline.yaml                    # full run
-vkit docker run pipeline.yaml --resume-from vad  # resume from stage
+vkit docker run pipeline.yaml                    # new run (or reuse a fixed work_dir)
+vkit docker run pipeline.yaml --resume           # continue the latest run
+vkit docker run pipeline.yaml --resume-from vad  # re-run from a stage
 ```
 
 ### Garbage Collection
 
-Static analysis builds a GC plan: for each `produces_audio=True` stage, find its last downstream consumer (`reads_audio_bytes=True`). After that consumer completes, move the producer's `derived/` to trash. Trash emptied only on successful pipeline completion.
+Static analysis builds a GC plan: for each `produces_audio=True` stage, find its last downstream consumer (`reads_audio_bytes=True`). After that consumer completes, move the producer's `derived/` to trash. Trash emptied only on successful pipeline completion. The last `produces_audio=True` stage is never collected: the final manifest references its files.
 
 `gc_mode: keep` or `--keep-intermediates` disables GC.
 
@@ -350,7 +356,7 @@ voxkitchen` users):
 | `vkit inspect run <dir>` | Stage summary for a run |
 | `vkit inspect cuts <path>` | Cut statistics for a manifest |
 | `vkit inspect trace <id> --in <dir>` | Provenance chain for a cut |
-| `vkit inspect errors <dir>` | Per-stage error report |
+| `vkit inspect errors <dir>` | Per-stage error report of a run, or of the latest run in `<dir>` |
 | `vkit viz <manifest>` | Launch the Gradio explorer |
 
 **Container / dev entrypoints** (run inside an image, or with
@@ -425,7 +431,7 @@ Image env groups:
 ```
 voxkitchen/
   cli/                  # Typer CLI app
-  operators/            # 52 operators across 8 categories
+  operators/            # 55 operators across 8 categories
     basic/              #   resample, ffmpeg_convert, ...
     segment/            #   silero_vad, webrtc_vad, ...
     augment/            #   speed_perturb, noise_augment, ...
@@ -456,7 +462,7 @@ tests/integration/      # End-to-end pipeline tests
 1. **Immutability** -- Operators create new Cuts, never mutate existing ones
 2. **Resumability** -- All state on disk; `_SUCCESS` markers enable crash recovery
 3. **Error tolerance** -- Bad Cuts logged and skipped, pipeline continues
-4. **Docker-first runtime** -- Heavy deps (torch, transformers) live in images
+4. **Docker for heavy models** -- Heavy deps (torch, transformers) live in images
 5. **Provenance** -- Every Cut tracks its lineage
 6. **Declarative first** -- YAML is the primary interface; Python API is the escape hatch
 7. **Simplicity over efficiency** -- Resolve conflicts in favor of simplicity
@@ -468,11 +474,12 @@ tests/integration/      # End-to-end pipeline tests
 ### Completed
 
 - Core framework (schema, pipeline engine, CLI)
-- 52 operators across 8 categories
+- 55 operators across 8 categories
 - 13 ingest recipes (LibriSpeech, LibriTTS, LibriTTS-R, LJSpeech, HiFi-TTS, AISHELL-1, AISHELL-3, THCHS-30, CN-Celeb 1, CommonVoice, FLEURS, MUSAN, Thorsten-Voice)
 - Visualization (Rich CLI, HTML report, Gradio panel)
 - Plugin system (entry_points)
 - TTS synthesis (Kokoro, ChatTTS, CosyVoice2, Fish-Speech)
+- Export for fine-tuning projects (F5-TTS, GPT-SoVITS, Qwen3-TTS, ...) and Lhotse
 
 ### Planned
 
@@ -481,4 +488,3 @@ tests/integration/      # End-to-end pipeline tests
 - **Dataset versioning** -- DVC integration for manifest version control
 - **Additional recipes** -- GigaSpeech, WenetSpeech, MLS, VoxCeleb
 - **Streaming pipelines** -- Process audio streams without full materialization
-- **Training integration** -- Direct export to training frameworks (NeMo, ESPnet, WeNet)

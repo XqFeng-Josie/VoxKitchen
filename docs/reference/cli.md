@@ -22,17 +22,30 @@ vkit init --list-templates                  # Show available templates
 | `--template`, `-t` | Project template (`tts`, `asr`, `cleaning`, `speaker`). |
 | `--list-templates` | Print templates and exit. |
 
-### `vkit run` (container entrypoint)
+### `vkit demo`
 
-Execute a pipeline in the current Python environment. This is the
-container entrypoint used by VoxKitchen images. Most host users should use
-`vkit docker run <yaml>`, which supplies the runtime image and Docker mounts.
+Create a small project with bundled audio and run it. Works on the base install:
+no Docker, no GPU, no downloads.
 
 ```bash
-# Host usage; these flags are forwarded to the image entrypoint:
+vkit demo                 # Creates ./voxkitchen-demo
+vkit demo my-first-run    # Or pick a directory
+```
+
+### `vkit run`
+
+Execute a pipeline in the current Python environment. Before anything runs, it
+checks that the packages each operator needs are installed, and otherwise prints
+the `vkit docker run` and `pip install` commands that would fix it. The VoxKitchen
+images use the same command as their entrypoint, so all flags below also work with
+`vkit docker run`.
+
+```bash
+vkit run pipeline.yaml                                  # This environment
 vkit docker run pipeline.yaml                           # Run full pipeline
 vkit docker run pipeline.yaml --dry-run                 # Validate only
-vkit docker run pipeline.yaml --resume-from vad         # Resume from a stage
+vkit docker run pipeline.yaml --resume                  # Continue the latest run
+vkit docker run pipeline.yaml --resume-from vad         # Re-run from a stage
 vkit docker run pipeline.yaml --stop-at asr             # Stop after a stage
 vkit docker run pipeline.yaml --keep-intermediates      # Keep derived audio
 vkit docker run pipeline.yaml --num-gpus 2              # Override GPU count
@@ -44,7 +57,8 @@ vkit docker run pipeline.yaml --work-dir ./work/run1    # Override work_dir
 |------|---------|
 | `--dry-run` | Parse + validate the pipeline, resolve the stage plan, exit without executing. |
 | `--no-preflight` | Skip the static field-contract pre-flight checks. |
-| `--resume-from STAGE` | Force-resume from `STAGE` regardless of existing checkpoints. |
+| `--resume` | Continue the most recent run of this pipeline instead of starting a new one. |
+| `--resume-from STAGE` | Re-run from `STAGE`, reusing the checkpoints before it. |
 | `--stop-at STAGE` | Stop after `STAGE` completes. |
 | `--keep-intermediates` | Disable GC; keep every stage's derived audio on disk. |
 | `--num-gpus N` | Override the pipeline YAML's `num_gpus`. |
@@ -99,13 +113,13 @@ no execution.
 ### `vkit download` (current-env helper)
 
 Download a dataset using its recipe in the current environment. For the
-Docker-first user path, use `vkit docker download` so recipe-specific
+usual path, use `vkit docker download` so recipe-specific
 dependencies come from the image.
 
 ```bash
 vkit docker download --tag slim librispeech --root ./data/librispeech --subsets dev-clean,test-clean
 vkit docker download --tag slim aishell --root ./data/aishell
-vkit docker download --tag slim fleurs --root ./data/fleurs --subsets en_us,zh_cn
+vkit docker download --tag slim fleurs --root ./data/fleurs --subsets en_us,cmn_hans_cn
 ```
 
 | Flag | Meaning |
@@ -144,7 +158,7 @@ Inspect pipeline results and cut data. Four subcommands:
 vkit inspect cuts   work/01_pack/cuts.jsonl.gz    # CutSet statistics
 vkit inspect run    work/                          # Per-stage summary + timing
 vkit inspect trace  utt-001 --in work/             # Provenance chain for one cut
-vkit inspect errors work/                          # Per-stage error entries
+vkit inspect errors work/                          # Per-stage errors of the latest run
 ```
 
 | Subcommand | Argument | Purpose |
@@ -242,6 +256,7 @@ Report per-env operator availability and warmup-model status.
 vkit doctor                          # Single-env report (dev install or :slim image)
 vkit doctor --expect core            # Assert core-env expected operators are importable
 vkit doctor --expect asr             # Asserts for :asr image
+vkit doctor --expect asr --check-imports   # Also import the packages they need (slow)
 vkit doctor --json                   # Machine-readable output on stdout
 ```
 
@@ -283,7 +298,7 @@ vkit docker run pipeline.yaml --mount /data/raw        # Extra read-only bind mo
 | `--gpus MODE` | `auto` | `auto` (attach all GPUs if `nvidia-smi` is on PATH), `all`, or `none`. |
 | `--env-file PATH` | `./.env` if present | `docker --env-file` path (used for `HF_TOKEN`). |
 | `--mount PATH`, `-m` | — | Extra host path to bind read-only. Repeatable. |
-| `--dry-run`, `--no-preflight`, `--resume-from`, `--stop-at`, `--num-gpus`, `--num-workers`, `--work-dir`, `--keep-intermediates` | — | Pipeline options forwarded to the image entrypoint. |
+| `--dry-run`, `--no-preflight`, `--resume`, `--resume-from`, `--stop-at`, `--num-gpus`, `--num-workers`, `--work-dir`, `--keep-intermediates` | — | Pipeline options forwarded to the image entrypoint. |
 
 The wrapper automatically:
 
@@ -311,7 +326,7 @@ Download a dataset inside the container. The wrapper creates and mounts
 
 ```bash
 vkit docker download --tag slim librispeech --root ./data/librispeech --subsets dev-clean
-vkit docker download --tag slim fleurs --root ./data/fleurs --subsets en_us,zh_cn
+vkit docker download --tag slim fleurs --root ./data/fleurs --subsets en_us,cmn_hans_cn
 ```
 
 #### `vkit docker build [target]`
@@ -330,7 +345,7 @@ vkit docker build latest --no-hf-token                # Skip baking pyannote
 |---------------|---------|---------|
 | `target` | `latest` | Dockerfile target: `slim`, `asr`, `diarize`, `tts`, `fish-speech`, `latest`. |
 | `--tag NAME` | `voxkitchen:<target>` | Image tag to apply. |
-| `--hf-token / --no-hf-token` | `--hf-token` | Pass `HF_TOKEN` from `./.env` as a build arg so pyannote is baked into the image. |
+| `--hf-token / --no-hf-token` | `--hf-token` | Pass `HF_TOKEN` from `./.env` as a build secret, so that pyannote is baked into the image. The token itself is not stored in it. |
 
 Pass extra `docker build` flags after `--`:
 
@@ -372,8 +387,7 @@ Launch an interactive Gradio panel to explore a CutSet.
 vkit viz work/01_pack/cuts.jsonl.gz --port 7860
 ```
 
-`vkit viz` is an optional local developer UI; it is separate from the
-Docker-first pipeline execution path.
+`vkit viz` is an optional local UI and needs `pip install "voxkitchen[viz-panel]"`.
 
 ### `vkit card`
 

@@ -6,7 +6,166 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-## [0.3.2] — 2026-06-23
+### Security
+
+- **Images 0.2.0 to 0.3.1 contained local files of the build machine, including a
+  registry login.** `.dockerignore` is now an allowlist, Docker logins no longer
+  live inside the repository, and `scripts/check-image.sh` blocks a push if an
+  image contains unexpected files or credentials.
+- `vkit docker build` passes `HF_TOKEN` as a build secret. It used to be a build
+  arg, which anyone who has the image can read in its history.
+
+### Check your existing datasets
+
+These bugs did not stop a run. They wrote wrong data. If a pipeline of yours
+matches a line, run the stage and everything after it again.
+
+- **Input at another sample rate than 16 kHz, without a `resample` stage before**
+  `faster_whisper_asr`, `whisperx_asr`, `sensevoice_asr`, `paraformer_asr`,
+  `emotion_recognize`, `speaker_embed` (SpeechBrain), `speechbrain_langid` or
+  `gender_classify` (SpeechBrain): the model heard sped-up or slowed-down speech.
+- **ASR on clips long enough for several segments, then any export, `cer_wer`,
+  `forced_align` or a TTS operator:** only the text of the first segment was used
+  for the whole clip.
+- **VAD segments that were not written to files of their own, then
+  `pack_webdataset` or `pack_huggingface`:** every segment contained the whole
+  recording. In `pack_kaldi` the transcripts pointed at the whole recording, and
+  in `pack_jsonl` the segments shared one id.
+- **`wenet_asr` after a segmenter:** every segment got the text of the whole
+  recording.
+- **`emotion_recognize`:** every clip was labelled "angry".
+- **`tts_cosyvoice`:** with the `transformers` version in the images, CosyVoice2 did
+  not stop at the end of a sentence. The clips are several times too long and
+  contain babble.
+- **`audio_fingerprint_dedup` with several workers**, which is the default: most
+  duplicates stayed, because each worker compared only its own part of the data.
+- **`noise_augment`, `reverb_augment`, `speed_perturb`, `volume_perturb` and
+  `speech_enhance` after a quality stage:** the new audio kept the SNR and other
+  metrics of the old one.
+- **`pack_parquet`:** a metric or custom field that the first cut did not have was
+  missing for all cuts.
+- **`pack_webdataset` with dots in file names:** WebDataset merged files that differ
+  only after the first dot into one sample.
+- **`normalize_text` on languages other than English, Chinese and Japanese:** spaces
+  between words with non-ASCII letters were removed, for example in Russian,
+  Korean and Arabic.
+- **`pyannote_diarize` on several cuts:** `SPEAKER_00` of every cut became the same
+  person. Labels now contain the cut id.
+- **Speaker, text and word times after an operator that writes a segment to its own
+  file** (`resample`, `ffmpeg_convert`, augmentation and others): supervisions kept
+  their position in the old file.
+- **`cer_wer`:** the word error rate compared the text without spaces, as one word.
+  Vowels of Hindi, Thai, Tamil and other scripts with combining marks were ignored.
+- **`snr_estimate`:** the value did not measure noise, see *Changed*.
+- **Files with the same name in different folders** overwrote each other or got the
+  same id in `pack_jsonl`, and `reference_text_glob` gave every file in a folder the
+  same transcript.
+- **`ffmpeg_convert` with several workers** wrote different segments to one file.
+- **Languages:** `zh-TW` and `zh-Hant` were stored as Cantonese. Languages such as
+  Tamil, Urdu or Bengali were detected but not stored.
+- **`mel_extract` without torchaudio** used other filters and another scale.
+- **Recipe `thchs30`:** every transcript was a file path instead of the text.
+- **Recipe `commonvoice`:** a sentence starting with a quotation mark swallowed the
+  rows after it, and older releases lost the gender.
+- **Recipes `fleurs`, `cnceleb` and `commonvoice`:** several recordings shared one id.
+
+### Added
+
+- `vkit demo`: a complete run on bundled audio in a few seconds, with no Docker,
+  GPU or downloads.
+- `examples/quickstart.ipynb` runs the demo and a transcription in Colab.
+- `speaker_segment` cuts diarized recordings into clips with one speaker each, without
+  crosstalk. `examples/pipelines/podcast-to-tts.yaml` goes from podcasts to transcribed
+  TTS clips.
+- `pack_finetune` writes a dataset exactly as a fine-tuning project reads it:
+  F5-TTS, GPT-SoVITS, Qwen3-TTS, Qwen3-ASR, VoxCPM, CosyVoice, Piper or Coqui TTS.
+- `pack_lhotse` writes Lhotse manifests, with word alignments.
+- `vkit run` works on the base install for light pipelines. It checks the
+  dependencies of every operator before starting and prints how to get what is
+  missing.
+- `--resume` for `vkit run` and `vkit docker run` continues the latest run.
+- The HTML report plays samples that were kept and dropped, shows cut counts and
+  failures per stage, and needs neither plotly nor a network connection.
+- `pack_jsonl` writes `audio_filepath` and `offset`, following the NeMo manifest
+  convention. `pack_kaldi` writes `segments` and `spk2utt`, and with
+  `ffmpeg_pipe: true` a `wav.scp` that Kaldi's own tools can read.
+- `channel` in a manifest selects one side of a stereo call. It was ignored.
+- `webrtc_vad`: `min_silence_duration_ms` joins speech across short pauses.
+- `vkit --version`; `.m4a`, `.aac` and `.wma` input (needs ffmpeg).
+
+### Changed
+
+- **`snr_estimate` values are different; review your thresholds.** It now compares
+  speech with the noise floor. The old peak-to-RMS ratio did not measure noise:
+  white noise scored about 14 dB and passed `metrics.snr > 10`.
+- **`ffmpeg_convert` names files and cuts after the input cut** instead of using a
+  counter.
+- `id` in the output of `pack_jsonl` is always the cut id. It was the file name for
+  cuts that cover a whole file.
+- A run stops instead of overwriting the results of another pipeline in the same
+  `work_dir`, or its own input. It also stops if no cut is left to export while the
+  files of an earlier export are still in `output_dir` or `output_path`.
+- Directories of earlier runs below the ingest `root` are not read as input.
+- Editing a stage invalidates its checkpoint and those after it. `--resume-from`
+  re-runs the stage even if it had completed, and starts earlier if a stage before
+  it is outdated.
+- The audio written by the last audio-producing stage is kept when a run finishes.
+  It used to be deleted although the final manifest pointed at it. The same goes for
+  audio that an exporter in the middle of a pipeline refers to.
+- Re-running a stage empties its directory first.
+- A stage in which every cut failed now stops the run.
+- Unreadable input files are skipped with a warning instead of aborting the run.
+- Recipes raise an error for a missing or misspelled subset, an interrupted download
+  and an empty result. They report how many files they had to leave out, and why.
+- Recipe `commonvoice` without `subsets` takes every validated clip once. Ask for
+  `other` and `invalidated` clips by name.
+- Cut ids of the recipes `fleurs` (`fleurs-<language>-<split>-<sentence>-<file>`) and
+  `cnceleb` (`data-<speaker>-<file>`) are different, because the old ones repeated.
+- Segmenters no longer copy word times, embeddings, codec tokens, mel paths,
+  emotions and the reference text of the whole recording to its parts.
+- TTS cuts have one supervision for the whole new file, and no metrics or labels
+  that were measured on the source audio.
+- `tts_chattts` speaks the given text. ChatTTS rewrites it first by default, so the
+  audio did not match the label; `refine_text: true` brings that back.
+- Without a GPU, model operators start only as many workers as fit in memory. Every
+  worker loads its own copy of the model.
+- These settings are now errors instead of wrong results: `gender_classify` with
+  `method: speechbrain` and its default model, which recognizes speakers; unknown
+  `codec_tokenize` models; Kokoro sentences that are too long to be spoken.
+- `silero_vad` uses the `silero-vad` package with its bundled model instead of
+  downloading the current GitHub master.
+- The `slim` image is 1.6 GB to download instead of 8.5 GB, `diarize` 7.9 GB instead
+  of 12 GB and `asr` 14.6 GB instead of 26 GB. GPU images no longer store their
+  models twice.
+
+### Fixed
+
+- `pip install "voxkitchen[asr]"` was not enough to run `faster_whisper_asr`, which
+  imported torch only to look for a GPU. The `funasr` and `enhance` extras now
+  install torch, which their packages need but do not declare.
+- `vkit download` for `fleurs`, `aishell`, `thorsten_voice` and `libritts_r` left data
+  that the recipe could not read, or read without the speaker's gender.
+- `speech_enhance` with `aggressiveness: 0` applied the strongest denoising, and it
+  resampled stereo along the wrong axis.
+- `codec_tokenize` and `mel_extract` crashed on stereo input.
+- `wenet_asr` could no longer download its model, and it never used the GPU.
+- `tts_cosyvoice` failed with `KeyError: 'default'` unless `mode` was set, because
+  CosyVoice2 has no built-in voices. The default mode is now `zero_shot`, and a
+  missing reference recording is reported before the run starts.
+- New image builds got a `pyarrow` that does not work with their NumPy, which broke
+  `pack_parquet`, `pack_huggingface` and `tts_cosyvoice`. The build now runs
+  `vkit doctor --check-imports`, which imports the packages of every operator.
+- `vkit inspect errors work/` said "No errors found" for a directory of runs. It now
+  shows the latest run in it.
+- GPU workers ignored an existing `CUDA_VISIBLE_DEVICES`.
+- `loudness_normalize` produced NaN for silence; `utmos_score` failed when it ran
+  after `dnsmos_score` in the same process.
+- Images report their real version instead of `0.0.0.dev0`.
+- `pip install -e ".[dev]"` works on Python 3.12 and 3.13 without a Rust compiler.
+
+## [0.3.2] — not published
+
+Prepared on 2026-06-23 but never tagged. These changes ship with the next release.
 
 ### Added
 

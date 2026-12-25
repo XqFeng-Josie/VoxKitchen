@@ -29,12 +29,18 @@ vkit inspect cuts work/*/05_filter/cuts.jsonl.gz
 
 ### SNR (Signal-to-Noise Ratio)
 
-| SNR | Quality | Typical source |
-|:---:|---------|----------------|
-| < 5 dB | Unusable | Street recording, heavy background |
-| 5–15 dB | Noisy | Meeting room, casual recording |
-| 15–25 dB | Clean | Studio with some ambient noise |
-| > 25 dB | Very clean | Professional studio |
+| SNR | Quality |
+|:---:|---------|
+| < 5 dB | Heavy noise. Pure noise reads below 0. |
+| 5–10 dB | Clearly noisy |
+| 10–20 dB | Usable, some background |
+| > 20 dB | Clean |
+
+`snr_estimate` needs no reference signal: it takes the quietest 10% of 25 ms
+frames as the noise floor and compares the louder frames against it. It is
+accurate to a few dB below 15 dB and reads low on very clean speech with few
+pauses. Treat it as a ranking and pick the threshold by listening: the HTML report
+plays samples that were kept and dropped.
 
 ### Clipping Ratio
 

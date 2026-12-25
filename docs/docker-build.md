@@ -16,18 +16,22 @@ Build locally only when:
 The single [`docker/Dockerfile`](https://github.com/XqFeng-Josie/VoxKitchen/blob/main/docker/Dockerfile) exposes six
 BuildKit targets:
 
-| Target | What it contains | Approx. size | GPU |
+| Target | What it contains | Download | GPU |
 |--------|------------------|--------------|-----|
-| `slim`        | `core` venv only                          | ~13 GB  | no  |
-| `asr`         | core + `asr` venv (faster-whisper / funasr / qwen3 / forced align) | ~48 GB | yes |
-| `diarize`     | core + `diarize` venv (pyannote only)     | ~32 GB  | yes |
-| `tts`         | core + `tts` venv (kokoro / ChatTTS / CosyVoice) | ~44 GB | yes |
-| `fish-speech` | core + `fish-speech` venv (torch 2.8 stack, S2 model cached) | ~57 GB  | yes |
-| `latest`      | all 5 envs merged in one image            | ~123 GB | yes |
+| `slim`        | `core` venv only                          | 1.6 GB | no  |
+| `asr`         | core + `asr` venv (faster-whisper / funasr / qwen3 / forced align) | 14.6 GB | yes |
+| `diarize`     | core + `diarize` venv (pyannote only)     | 7.9 GB | yes |
+| `tts`         | core + `tts` venv (kokoro / ChatTTS / CosyVoice) | 14.6 GB | yes |
+| `fish-speech` | core + `fish-speech` venv (torch 2.8 stack, S2 model cached) | 31 GB | yes |
+| `latest`      | all 5 envs merged in one image            | 64 GB | yes |
 
-Base image for GPU targets: `pytorch/pytorch:2.4.1-cuda12.4`. Slim uses
-`torch==2.4.1+cpu` inside the same base image; the CUDA libs are unused
-and can be ignored on CPU-only hosts.
+Sizes are compressed; on disk an image takes two to three times as much. The
+figures for `fish-speech` and `latest` are from 0.3.1.
+
+Base image for GPU targets: `pytorch/pytorch:2.4.1-cuda12.4`. `vkit docker build
+slim` and the release script build slim on `python:3.11-slim-bookworm` instead
+(`--build-arg BASE_IMAGE=...`), because it uses `torch==2.4.1+cpu` and needs no
+CUDA libraries.
 
 The five venvs are isolated:
 
@@ -47,7 +51,7 @@ CUDA libraries are unused there.
 
 ## Why one image with multiple envs?
 
-A single Python environment cannot host all 52 operators — `pyannote.audio>=4.0`
+A single Python environment cannot host all 55 operators — `pyannote.audio>=4.0`
 wants `torch>=2.8 + numpy>=2.1`, `funasr + modelscope` are capped at the
 `transformers<5 / numpy<2` stack, and the four TTS engines each pull transitive
 deps that fight the ASR stack on `transformers` / `ctranslate2` versions.
@@ -71,9 +75,9 @@ docker build --target latest -f docker/Dockerfile -t voxkitchen:latest .
 ```
 
 `vkit docker build <target>` is the preferred local wrapper. It runs the same
-Dockerfile build and defaults Docker client scratch paths to `./.docker`:
+Dockerfile build, picks the small CPU base image for `slim`, and defaults Docker
+client scratch paths to `./.docker`:
 
-- `DOCKER_CONFIG=./.docker/config`
 - `TMPDIR=./.docker/tmp`
 - `BUILDX_CONFIG=./.docker/buildx`
 - `XDG_CACHE_HOME=./.docker/cache`
@@ -81,33 +85,29 @@ Dockerfile build and defaults Docker client scratch paths to `./.docker`:
 Override the base directory with `VKIT_DOCKER_WORK_DIR`:
 
 ```bash
-VKIT_DOCKER_WORK_DIR=/data2/xiaoqinfeng/workdir/VoxKitchen/.docker \
+VKIT_DOCKER_WORK_DIR=/data/voxkitchen-docker \
     vkit docker build asr
 ```
 
-The release script uses the same default before building and pushing images.
-If `DOCKER_CONFIG` is project-local, log in to GHCR with the same config:
+Your Docker login stays in its normal place (`~/.docker`). Never point
+`DOCKER_CONFIG` at a directory inside the repository: the repository is the
+build context.
 
-```bash
-mkdir -p .docker/config
-DOCKER_CONFIG="$PWD/.docker/config" docker login ghcr.io
-```
-
-Important: these variables move Docker CLI temp/config/cache files only. Image
+Important: these variables move Docker CLI temp and cache files only. Image
 layers and BuildKit layer cache are stored by the Docker daemon's `data-root`,
 which is commonly `/var/lib/docker` and may still fill `/`. To move that data,
 configure Docker daemon storage, for example:
 
 ```json
 {
-  "data-root": "/data2/xiaoqinfeng/docker-data"
+  "data-root": "/data/docker"
 }
 ```
 
 Put that in `/etc/docker/daemon.json` and restart Docker. Use a path outside
 the repository; daemon layer storage is much larger than `./.docker`.
 
-Each build ends with a per-env `vkit doctor --expect <env>` smoke test. If any
+Each build ends with a per-env `vkit doctor --expect <env> --check-imports` smoke test. If any
 expected operator fails to register in its env, the build fails loudly rather
 than shipping an image that *looks* healthy but breaks at runtime.
 
@@ -239,9 +239,13 @@ Dockerfile edits accordingly if you find yourself paying for it often.
 **(a)** Supply the token during build — the model is baked into the image:
 
 ```bash
-docker build --target latest --build-arg HF_TOKEN=hf_xxx \
+HF_TOKEN=hf_xxx docker build --target latest --secret id=hf_token,env=HF_TOKEN \
     -f docker/Dockerfile -t voxkitchen:latest .
 ```
+
+The token is a build secret, so it is not stored in the image or its history.
+Changing it does not invalidate the layer cache; add
+`--no-cache-filter asr-env,diarize-env` if an earlier build ran without it.
 
 **(b)** Omit at build — pass `HF_TOKEN` at run time, pyannote downloads on
 first use:

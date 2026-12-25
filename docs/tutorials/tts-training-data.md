@@ -68,6 +68,10 @@ Aggressive denoising removes subtle speech nuances (breath, lip sounds) that mak
 
 TTS training is more sensitive to noise than ASR training. The model learns to reproduce whatever is in the audio, including noise. SNR 15 dB means the speech is ~30x louder than noise — clean enough for high-quality synthesis.
 
+`snr_estimate` reads low on speech with few pauses, so this threshold also drops
+some clean segments. Listen to the dropped samples in `report.html` before you
+tighten or loosen it.
+
 ## Customization
 
 ### For Chinese TTS
@@ -85,15 +89,20 @@ Change the ASR language detection to Chinese for better accuracy:
 
 ### For multi-speaker TTS
 
-Add speaker diarization before packing. This mixes ASR and diarization
-operators, so run the edited pipeline with `--tag latest`.
+Recordings in which several people talk have to be cut at speaker changes. Do that
+before ASR, so that no transcript spans two people:
 
 ```yaml
-  - name: diarize
-    op: pyannote_diarize
-    args:
-      model: pyannote/speaker-diarization-3.1
+  - { name: diarize, op: pyannote_diarize }
+  - name: turns
+    op: speaker_segment              # one speaker per clip, crosstalk removed
+    args: { min_duration: 2.0, max_duration: 15.0 }
+  - { name: clips, op: resample, args: { target_sr: 24000, target_channels: 1 } }
+  # ... quality filter, ASR, export
 ```
+
+`examples/pipelines/podcast-to-tts.yaml` is the complete pipeline. It mixes ASR and
+diarization operators, so run it with `--tag latest`.
 
 ### Adjust quality thresholds
 
@@ -118,6 +127,8 @@ The final `pack_jsonl` stage produces a JSONL manifest where each line is a JSON
 ```json
 {
   "id": "segment_001__enhanced",
+  "audio_filepath": "work/tts-data-prep/.../segment_001__enhanced.wav",
+  "offset": 0.0,
   "duration": 5.2,
   "text": "这是一段示例语音",
   "word_alignments": [
@@ -125,18 +136,20 @@ The final `pack_jsonl` stage produces a JSONL manifest where each line is a JSON
     {"text": "是", "start": 0.35, "end": 0.52},
     ...
   ],
-  "metrics": {"snr": 22.5}
+  "snr": 22.5
 }
 ```
 
 ## Next Steps
 
-- Train a TTS model on the resulting manifest using your framework of
-  choice (Tacotron2, VITS, FastSpeech2, Coqui XTTS, etc.).
+- Fine-tune a TTS model: replace `pack_jsonl` with
+  [`pack_finetune`](../guides/finetuning-formats.md), which writes the files that
+  F5-TTS, GPT-SoVITS, Qwen3-TTS, VoxCPM, CosyVoice, Piper or Coqui TTS read, and logs
+  the project's next command.
 - Or feed the manifest to a pretrained engine to A/B compare your data
   against existing voices or to generate new audio from the
   transcripts you just extracted:
-  - [Speaker TTS](tts-speaker.md) — kokoro, ChatTTS, CosyVoice with a
+  - [Speaker TTS](tts-speaker.md) — kokoro, ChatTTS with a
     built-in speaker id.
   - [Voice Cloning & TTS](tts-voice-cloning.md) — CosyVoice zero-shot,
     Fish-Speech: synthesize in a voice you supply via reference audio.

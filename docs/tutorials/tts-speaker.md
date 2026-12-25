@@ -74,9 +74,8 @@ A ready-to-use example lives at
 |---|---|---|:---:|:---:|:---:|
 | `tts_kokoro` | named voices (e.g. `af_heart`) | 8 codes: `a` AmE, `b` BrE, `j` JA, `z` ZH, `f` FR, `h` HI, `i` IT, `p` BR-PT | CPU | 24 kHz | `tts` |
 | `tts_chattts` | seed-sampled timbre (set `seed` to reproduce) | Chinese & English | GPU | 24 kHz | `tts` |
-| `tts_cosyvoice` (`sft` mode) | built-in `spk_id` (no reference audio) | Multilingual (zh, en, ja, ko, …) | GPU | 24 kHz | `tts` |
 
-All three engines share the `tts` image. Mixing them with ASR or
+Both engines share the `tts` image. Mixing them with ASR or
 diarization stages in a single pipeline requires `latest`.
 
 ## Kokoro — CPU, 8 languages
@@ -93,20 +92,6 @@ diarization stages in a single pipeline requires `latest`.
 Kokoro is the only engine in this group that runs comfortably on CPU
 and the only one shipping a wide language menu. Use it as a default
 when GPU is scarce or when you need multilingual coverage.
-
-## CosyVoice — `sft` mode, built-in speakers
-
-```yaml
-- name: synthesize
-  op: tts_cosyvoice
-  args:
-    mode: sft
-    spk_id: default       # or another built-in speaker id
-```
-
-`sft` skips the reference-audio path entirely, so it's the fastest of
-CosyVoice's three modes. For the reference-driven modes (`zero_shot`,
-`cross_lingual`), see [Voice Cloning & TTS](tts-voice-cloning.md).
 
 ## ChatTTS — conversational style, seed-driven
 
@@ -129,8 +114,8 @@ embedded directly in the text.
   including ZH / JA).
 - **Mandarin or English read-aloud with a "natural" feel?** →
   `tts_chattts`; pin `seed` for stability.
-- **Want a fixed named speaker on GPU?** → `tts_cosyvoice` in `sft`
-  mode.
+- **Want the voice of a specific person?** → `tts_cosyvoice` or
+  `tts_fish_speech`, see [Voice Cloning & TTS](tts-voice-cloning.md).
 
 When in doubt, run
 

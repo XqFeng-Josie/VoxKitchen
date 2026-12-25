@@ -1,61 +1,65 @@
 # Getting Started
 
-VoxKitchen's recommended user path is Docker-first: install the lightweight
-`vkit` launcher locally, then run pipelines inside prebuilt Docker images.
-You do not need to install model dependencies on your host machine.
-
-## Install The Launcher
-
-Requirements:
-
-- Docker
-- Python 3.10+ for the lightweight `vkit` CLI
+## Install
 
 ```bash
-pipx install voxkitchen      # recommended — isolates the launcher
+pipx install voxkitchen      # recommended: isolated from your other packages
 # or
 pip install voxkitchen
 ```
 
-This installs only the lightweight launcher and inspection commands (a few MB,
-no torch / ASR / TTS dependencies). All pipeline runtime dependencies stay
-inside the prebuilt Docker images.
-
-## Pull A Runtime Image
-
-Start with the `slim` image for the demo. For your own pipelines, pick the
-smallest image that contains the operators you use. Mixed pipelines may need
-`latest`.
-
-```bash
-vkit docker pull --tag slim
-```
-
-| Tag | Use when |
-|---|---|
-| `slim` | CPU-friendly cleaning, VAD, quality metrics, packing |
-| `asr` | Faster-Whisper, FunASR, Qwen3-ASR, forced alignment |
-| `diarize` | Pyannote speaker diarization |
-| `tts` | Kokoro, ChatTTS, CosyVoice |
-| `fish-speech` | Fish-Speech isolated runtime |
-| `latest` | Mixed pipelines across ASR, diarization, TTS, Fish-Speech, and core operators |
-
-Not sure which image your YAML needs? Run `vkit validate pipeline.yaml`; it
-prints the recommended `vkit docker pull --tag ...` and run command.
-
-Command flags and tag behavior are listed in the [CLI reference](reference/cli.md).
+Python 3.10 or newer is all you need. The base install is small and contains no
+torch, ASR or TTS packages.
 
 ## Run The Demo
 
-The published image includes example pipelines and demo audio, so no
-repository clone is required for this quick start. Start with the `slim` demo;
-use `latest` later for pipelines that mix ASR, diarization, and TTS operators.
+```bash
+vkit demo
+```
+
+This creates `./voxkitchen-demo` with two short recordings (one of them noisy) and
+a pipeline, and runs it on your machine. Open `voxkitchen-demo/work/report.html` to
+listen to the segments that were kept and the one that was dropped.
+
+To try it on your own audio, copy files into `voxkitchen-demo/data/` and run:
 
 ```bash
-vkit docker run --tag slim examples/pipelines/demo-no-asr.yaml --dry-run
+cd voxkitchen-demo
+vkit run pipeline.yaml --resume-from resample
+```
+
+## Choose Where To Run
+
+**On your machine**, with `vkit run`. The base install covers resampling, VAD
+(`webrtc_vad`), loudness, SNR and clipping checks, filtering, and JSONL and Kaldi
+export. More operators need extras, for example
+`pip install "voxkitchen[asr,pack]"`. If something is missing, `vkit run` lists it
+before starting.
+
+**In Docker**, with `vkit docker run`. ASR, diarization and TTS models have
+dependencies that conflict with each other, so the prebuilt images keep them in
+separate environments and include the models. Pick the smallest image that contains
+your operators:
+
+| Tag | Use when | Download |
+|---|---|---:|
+| `slim` | CPU-friendly cleaning, VAD, quality metrics, packing | 1.6 GB |
+| `diarize` | Pyannote speaker diarization | 7.9 GB |
+| `tts` | Kokoro, ChatTTS, CosyVoice | 14.6 GB |
+| `asr` | Faster-Whisper, FunASR, Qwen3-ASR, forced alignment | 14.6 GB |
+| `fish-speech` | Fish-Speech isolated runtime | 31 GB |
+| `latest` | Mixed pipelines across ASR, diarization, TTS, Fish-Speech, and core operators | 64 GB |
+
+`vkit validate pipeline.yaml` prints the image a pipeline needs. To check that
+Docker works, run the demo that ships inside the images:
+
+```bash
+vkit docker pull --tag slim
 vkit docker run --tag slim examples/pipelines/demo-no-asr.yaml
 vkit inspect run ./work/demo-no-asr
 ```
+
+Command flags and tag behavior are listed in the [CLI reference](reference/cli.md).
 
 ## Create Your First Project
 
@@ -72,6 +76,10 @@ vkit docker run --tag asr pipeline.yaml --dry-run
 vkit docker run --tag asr pipeline.yaml
 vkit inspect run work/
 ```
+
+If a run is interrupted, add `--resume` to continue it. See
+[Resume](reference/pipeline-yaml.md#resume) for what is reused after you edit a
+pipeline.
 
 Available templates:
 
@@ -128,7 +136,7 @@ Some operators require API tokens. Put them in `./.env`; `vkit docker run`
 passes that file into the container automatically.
 
 ```bash
-cp .env.example .env
+echo 'HF_TOKEN=hf_...' > .env
 ```
 
 | Variable | Required by | Notes |

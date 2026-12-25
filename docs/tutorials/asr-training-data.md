@@ -54,8 +54,9 @@ then point `noise_dir` at it — or place any other noise dataset under
 By default, the template writes the final dataset to `./output/hf_dataset`.
 The audio column is embedded in the HuggingFace Dataset's Arrow shard, so the
 final result is not a directory of standalone WAV files. Use
-`--keep-intermediates` or `gc_mode: keep` when you also need to preserve each
-stage's derived WAV files under `./work`.
+`--keep-intermediates` or `gc_mode: keep` when you also need to preserve the
+derived WAV files of every stage under `./work` (by default only those of the
+last audio-producing stage are kept).
 
 Load the exported dataset with:
 
@@ -126,4 +127,10 @@ Replace `pack_huggingface` with:
     op: pack_kaldi
 ```
 
-Produces `wav.scp`, `text`, `utt2spk`, `spk2utt` files.
+Produces `wav.scp`, `segments`, `text`, `utt2spk` and `spk2utt`.
+
+### Other training code
+
+- `pack_lhotse` writes Lhotse manifests for k2, icefall and other Lhotse users.
+- `pack_finetune` with `target: qwen3-asr` writes the file that the Qwen3-ASR
+  fine-tuning script reads. See [Fine-tuning Formats](../guides/finetuning-formats.md).

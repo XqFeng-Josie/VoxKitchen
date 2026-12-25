@@ -4,9 +4,9 @@ Thank you for your interest in contributing! This guide covers everything you ne
 
 ## Development Setup
 
-The local development environment is for editing code, running unit tests,
-and building images. Pipeline execution should use `vkit docker run`, the
-same path users get.
+Python 3.10–3.13 all work; no Docker, GPU or compiler is needed for the test
+suite. Operators from heavy clusters (ASR, diarization, TTS) are tested through
+the Docker images.
 
 ```bash
 # Clone and install in development mode
@@ -57,7 +57,7 @@ We use **ruff** for linting and formatting, **mypy** for type checking.
 ruff check voxkitchen tests   # Lint
 ruff format voxkitchen tests  # Format
 ruff format --check voxkitchen tests  # CI format check
-mypy voxkitchen tests         # Type check
+mypy voxkitchen               # Type check
 ```
 
 Pre-commit hooks run fast style checks on `git commit`. The pre-push hook runs

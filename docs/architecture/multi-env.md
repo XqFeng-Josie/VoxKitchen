@@ -5,7 +5,7 @@ current runtime shape.
 
 ## Why
 
-A single Python environment cannot host all 52 operators. Concrete conflicts verified
+A single Python environment cannot host all 55 operators. Concrete conflicts verified
 against wheel metadata:
 
 - `pyannote-audio>=4.0` ⇒ `torch>=2.8` and `numpy>=2.1`
@@ -196,12 +196,12 @@ without surprising builds.
 
 One `Dockerfile` with six BuildKit targets:
 
-- `target=slim`:        core env only, torch-cpu, ~13 GB
-- `target=asr`:         core + asr env,          ~48 GB
-- `target=diarize`:     core + diarize env (pyannote only), ~32 GB
-- `target=tts`:         core + tts env,          ~44 GB
-- `target=fish-speech`: core + fish-speech env (isolated torch 2.8, S2 cached), ~57 GB
-- `target=latest`:      all five envs merged,    ~123 GB
+- `target=slim`:        core env only, torch-cpu
+- `target=asr`:         core + asr env
+- `target=diarize`:     core + diarize env (pyannote only)
+- `target=tts`:         core + tts env
+- `target=fish-speech`: core + fish-speech env (isolated torch 2.8, S2 cached)
+- `target=latest`:      all five envs merged
 
 ```
 FROM pytorch/pytorch:2.4.1-cuda12.4-cudnn9-runtime AS base

@@ -13,7 +13,7 @@
 | [AISHELL-4](./aishell4.md) | asr, speaker | zh | 120 | CC BY-SA 4.0 | manual |
 | [AMI Meeting Corpus](./ami.md) | asr, speaker | en | 100 | CC BY 4.0 | manual |
 | [AVSpeech](./avspeech.md) | asr, speaker | multi | 4700 | see source terms | manual |
-| [CN-Celeb](./cnceleb.md) | speaker | zh | 1200 | see source terms | recipe |
+| [CN-Celeb](./cnceleb.md) | speaker | zh | 274 | see source terms | recipe |
 | [Common Voice](./commonvoice.md) | asr, multilingual | multi | — | CC0 1.0 | recipe |
 | [CREMA-D](./crema_d.md) | emotion, speaker | en | — | ODbL 1.0 (database) + DbCL 1.0 (contents) | manual |
 | [CSS10](./css10.md) | tts | de, el, es, fi, fr, hu, ja, nl, ru, zh | 99 | see source terms | manual |
@@ -143,7 +143,7 @@
 - [AISHELL-4](./aishell4.md) — Real-recorded Mandarin conference-meeting corpus (8-channel circular mic array), 211 sessions with 4-8 speakers each, annotated for transcription and speaker activity.
 - [AMI Meeting Corpus](./ami.md) — ~100 h of recorded English meetings with synchronized audio, video, and rich annotations including transcripts and speaker labels.
 - [AVSpeech](./avspeech.md) — A large-scale audio-visual dataset of ~4700 hours of 3-10 second clips drawn from ~290k YouTube videos, each segment featuring a single visible speaker with clean speech, released for the "Looking to Listen at the Cocktail Party" speech-separation work.
-- [CN-Celeb](./cnceleb.md) — 1,200-hour multi-genre Mandarin speaker recognition corpus spanning 11 real-world scenarios collected from Chinese celebrities.
+- [CN-Celeb](./cnceleb.md) — 274-hour multi-genre Mandarin speaker recognition corpus spanning 11 real-world scenarios collected from Chinese celebrities.
 - [CREMA-D](./crema_d.md) — 7,442 acted audio-visual emotional clips from 91 demographically diverse actors speaking 12 sentences in 6 emotions at 4 intensity levels.
 - [DiPCo (Dinner Party Corpus)](./dipco.md) — English far-field conversational corpus of 10 dinner-party sessions (4 participants each, 15-45 minutes per session) recorded with one close-talk microphone plus five 7-mic far-field array devices, designed for noise-robust distant ASR and diarization.
 - [IEMOCAP](./iemocap.md) — ~12 h of acted audio-visual dyadic interactions from 10 actors (scripted and improvised), with categorical and dimensional (valence/activation/ dominance) emotion labels.

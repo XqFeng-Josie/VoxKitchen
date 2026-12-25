@@ -108,12 +108,26 @@ Available recipes (run `vkit recipes` for the full list of 13): `librispeech`,
 
 ### Resume
 
-Pipelines checkpoint after each stage. If a run crashes, re-running resumes from the last completed stage:
+Every stage writes a checkpoint. To continue a run that crashed or was
+interrupted:
 
 ```bash
-vkit docker run pipeline.yaml                   # Auto-resume
-vkit docker run pipeline.yaml --resume-from asr # Force resume from specific stage
+vkit docker run pipeline.yaml --resume          # Continue the latest run
+vkit docker run pipeline.yaml --resume-from asr # Re-run from a specific stage
 ```
+
+What happens without a flag depends on `work_dir`:
+
+- With `${run_id}` in it (the templates do this), every invocation is a new run
+  in a new directory. `--resume` picks the latest existing one instead.
+- With a fixed path, re-running continues in that directory. Completed stages are
+  reused.
+
+A completed stage is reused only while its configuration is unchanged. If you
+edit a stage, that stage and everything after it run again; earlier stages are
+kept. If audio they need was already garbage-collected, the run goes back to the
+stage that produces it. Input files are not compared: after adding or replacing
+audio under `ingest.args.root`, start a new run.
 
 ### Partial Execution
 
@@ -123,7 +137,10 @@ vkit docker run pipeline.yaml --stop-at vad     # Stop after VAD stage
 
 ### Garbage Collection
 
-By default (`gc_mode: aggressive`), intermediate audio files are cleaned up after downstream stages finish. Use `--keep-intermediates` to preserve all derived audio.
+By default (`gc_mode: aggressive`), intermediate audio is deleted once no later
+stage needs it. The audio written by the last audio-producing stage is always
+kept, because the final manifest points at it. Use `--keep-intermediates` to
+preserve the audio of every stage.
 
 ## Pre-flight Validation
 

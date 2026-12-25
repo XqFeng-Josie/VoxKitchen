@@ -16,11 +16,16 @@ Best choice when you need a permissively-licensed ASR corpus for a low-resource 
 
 ## Getting the data
 
-Downloadable via VoxKitchen (`commonvoice`, source: HuggingFace, size: —):
+Download it from the [dataset homepage](https://commonvoice.mozilla.org/en/datasets) and unpack it. VoxKitchen then reads it with:
 
-```bash
-vkit docker download --tag slim commonvoice --root ./data/commonvoice
+```yaml
+ingest:
+  source: recipe
+  recipe: commonvoice
+  args: { root: ./data/commonvoice }
 ```
+
+Since October 2025 releases are only available from Mozilla Data Collective. An archive holds one language and unpacks to cv-corpus-<version>/<language>; that directory is the root.
 
 ## Suggested processing
 

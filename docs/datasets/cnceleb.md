@@ -2,11 +2,11 @@
 
 # CN-Celeb
 
-1,200-hour multi-genre Mandarin speaker recognition corpus spanning 11 real-world scenarios collected from Chinese celebrities.
+274-hour multi-genre Mandarin speaker recognition corpus spanning 11 real-world scenarios collected from Chinese celebrities.
 
 - **Task:** speaker
 - **Languages:** zh
-- **Hours:** 1200
+- **Hours:** 274
 - **Domain:** celebrity speech (in-the-wild)
 - **License:** see source terms
 - **Homepage:** [https://www.openslr.org/82](https://www.openslr.org/82)

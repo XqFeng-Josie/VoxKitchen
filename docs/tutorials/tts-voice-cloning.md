@@ -154,7 +154,7 @@ output (or vice versa). No reference transcript needed.
 ```
 
 Fish-Speech outputs 44.1 kHz audio and follows the reference accent
-across languages. It ships in its own `fish-speech` image (~57 GB);
+across languages. It ships in its own `fish-speech` image (31 GB download);
 use the `latest` image only when mixing Fish-Speech with other engines
 in one pipeline.
 

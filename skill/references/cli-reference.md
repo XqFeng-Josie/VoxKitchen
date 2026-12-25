@@ -1,21 +1,23 @@
 # VoxKitchen CLI Reference For Agents
 
-Use this when an agent needs exact command patterns. The user-facing execution
-model is Docker-first: local `vkit` launches and inspects; pipelines and dataset
-downloads run inside prebuilt images.
+Use this when an agent needs exact command patterns. Light pipelines run on the
+host with `vkit run`; pipelines with ASR, diarization or TTS models and dataset
+downloads run inside prebuilt images with `vkit docker`.
 
 ## First Run
 
 ```bash
 pipx install voxkitchen      # or: pip install voxkitchen
+vkit demo                    # no Docker, GPU or downloads
+
+# Check Docker with the demo that ships in the images
 vkit docker pull --tag slim
 vkit docker run --tag slim examples/pipelines/demo-no-asr.yaml --dry-run
 vkit docker run --tag slim examples/pipelines/demo-no-asr.yaml
 vkit inspect run ./work/demo-no-asr
 ```
 
-No repository clone is required for this quick start; the published Docker
-image includes the demo pipeline and demo audio.
+No repository clone is required for this quick start.
 
 ## Create And Run A Project
 
@@ -37,7 +39,7 @@ Templates:
 | `cleaning` | `slim` |
 | `asr` | `asr` |
 | `speaker` | `latest` |
-| `tts` | `latest` |
+| `tts` | `asr` |
 
 ## Image Selection
 
@@ -73,6 +75,7 @@ Use the Docker wrapper:
 ```bash
 vkit docker run --tag <tag> pipeline.yaml
 vkit docker run --tag <tag> pipeline.yaml --dry-run
+vkit docker run --tag <tag> pipeline.yaml --resume
 vkit docker run --tag <tag> pipeline.yaml --resume-from <stage>
 vkit docker run --tag <tag> pipeline.yaml --stop-at <stage>
 vkit docker run --tag <tag> pipeline.yaml --num-gpus 2
@@ -95,7 +98,7 @@ vkit docker download ljspeech --root ./data/ljspeech
 vkit docker download aishell --root ./data/aishell
 vkit docker download aishell3 --root ./data/aishell3
 vkit docker download cnceleb --root ./data/cnceleb
-vkit docker download fleurs --root ./data/fleurs --subsets en_us,zh_cn
+vkit docker download fleurs --root ./data/fleurs --subsets en_us,cmn_hans_cn
 vkit docker download musan --root ./data/musan
 vkit docker download libritts_r --root ./data/libritts_r
 vkit docker download hifitts --root ./data/hifitts

@@ -1,5 +1,5 @@
 site_name: VoxKitchen
-site_description: Docker-first speech data pipelines for clean, inspectable training datasets
+site_description: Declarative speech data pipelines for clean, inspectable training datasets
 repo_url: https://github.com/XqFeng-Josie/VoxKitchen
 
 theme:
@@ -23,6 +23,7 @@ nav:
     - Data Cleaning: tutorials/data-cleaning.md
     - Speaker Analysis: tutorials/speaker-analysis.md
   - Guides:
+    - Fine-tuning Formats: guides/finetuning-formats.md
     - Operator Plugins: guides/operator-plugins.md
   - Concepts:
     - Data Protocol: concepts/data-protocol.md

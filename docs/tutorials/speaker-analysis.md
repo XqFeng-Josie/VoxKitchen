@@ -22,7 +22,7 @@ vkit docker run --tag latest pipeline.yaml
 |-------|----------|--------|
 | Resample | `resample` → 16kHz | Normalized audio |
 | VAD | `silero_vad` | Speech segments |
-| Diarize | `pyannote_diarize` | Speaker labels (spk_0, spk_1, ...) |
+| Diarize | `pyannote_diarize` | Speaker labels (`<cut id>__SPEAKER_00`, ...) |
 | Embed | `speaker_embed` (SpeechBrain) | Speaker embedding vector per segment |
 | Gender | `gender_classify` (F0-based) | "m" / "f" / "o" per segment |
 | Language | `whisper_langid` | Detected language per segment |
@@ -32,7 +32,13 @@ vkit docker run --tag latest pipeline.yaml
 
 ### Speaker counting
 
-After running the pipeline, count unique speakers:
+Diarization tells the voices within one cut apart. It does not recognize a voice
+it heard in another cut, so its labels contain the cut id, and counting them
+gives an upper bound: one person who speaks in five cuts has five labels.
+Compare the embeddings below to merge them.
+
+Corpora that ship speaker ids (`ingest: { source: recipe }`) can be counted
+directly:
 
 ```python
 from voxkitchen.schema.cutset import CutSet
