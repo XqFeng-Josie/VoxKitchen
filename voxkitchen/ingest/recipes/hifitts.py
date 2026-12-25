@@ -1,13 +1,13 @@
 """Hi-Fi TTS recipe: parse the Hi-Fi Multi-Speaker English TTS corpus.
 
-Hi-Fi TTS is a ~292-hour (clean) 44.1 kHz English TTS corpus from 11
-LibriVox audiobook readers, published on OpenSLR resource 109 under
-CC BY 4.0. It is the standard open multi-speaker English TTS dataset.
+Hi-Fi TTS is a ~292-hour 44.1 kHz English TTS corpus from 10 LibriVox
+audiobook readers, published on OpenSLR resource 109 under CC BY 4.0. It is
+the standard open multi-speaker English TTS dataset.
 
 Directory layout inside ``hi_fi_tts_v0.tar.gz``::
 
     hi_fi_tts_v0/
-      audio/<reader_id>/<book_name>/<utt>.flac
+      audio/<reader_id>_<partition>/<book_id>/<utt>.flac   # partition: clean, other
       <reader_id>_manifest_clean_train.json
       <reader_id>_manifest_clean_dev.json
       <reader_id>_manifest_clean_test.json
@@ -17,15 +17,17 @@ Directory layout inside ``hi_fi_tts_v0.tar.gz``::
 Each manifest is JSON Lines; one utterance per line with keys::
 
     {
-      "audio_filepath": "audio/<reader_id>/<book>/<utt>.flac",
-      "duration": 4.5,
-      "text": "...",
-      "text_normalized": "...",
-      "speaker": "<reader_id>"        # sometimes "reader_id" instead
+      "audio_filepath": "audio/92_clean/10425/secretagent_01_conrad_0085.flac",
+      "text": "which",
+      "duration": 0.6,
+      "text_no_preprocessing": "which,",
+      "text_normalized": "which,"
     }
 
+The reader is only named by the manifest file and the audio directory.
+
 We expose three subsets — ``clean-train`` / ``clean-dev`` / ``clean-test``
-— plus their ``other-*`` siblings (lower-quality four-reader partition).
+— plus their ``other-*`` siblings (books with more noise or less bandwidth).
 The recipe globs across all per-reader manifests for the chosen subset
 and emits one Cut per JSONL line.
 """
@@ -34,17 +36,12 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from voxkitchen.ingest.recipes import register_recipe
-from voxkitchen.ingest.recipes.base import Recipe
-from voxkitchen.schema.cut import Cut
+from voxkitchen.ingest.recipes.base import CutCollector, Recipe
 from voxkitchen.schema.cutset import CutSet
-from voxkitchen.schema.provenance import Provenance
-from voxkitchen.schema.supervision import Supervision
-from voxkitchen.utils.audio import recording_from_file
 
 if TYPE_CHECKING:
     from voxkitchen.pipeline.context import RunContext
@@ -84,97 +81,41 @@ class HiFiTTSRecipe(Recipe):
     }
 
     def prepare(self, root: Path, subsets: list[str] | None, ctx: RunContext) -> CutSet:
-        # Tarball extracts to <root>/hi_fi_tts_v0/. Tolerate "user
-        # pointed at the inner directory" too.
-        ds_dir = root / "hi_fi_tts_v0"
-        effective_root = ds_dir if ds_dir.is_dir() else root
-
-        target_subsets = subsets or list(_OFFICIAL_SUBSETS)
-        for s in target_subsets:
-            if s not in _OFFICIAL_SUBSETS:
-                raise ValueError(
-                    f"unknown subset {s!r} for hifitts. Available: {list(_OFFICIAL_SUBSETS)}"
-                )
+        corpus = self._corpus_dir(root, "hi_fi_tts_v0")
 
         # Index manifest files once: subset → list of (reader_id, manifest_path).
-        manifests_by_subset: dict[str, list[tuple[str, Path]]] = {s: [] for s in _OFFICIAL_SUBSETS}
-        for path in sorted(effective_root.glob("*.json")):
+        manifests: dict[str, list[tuple[str, Path]]] = {}
+        for path in sorted(corpus.glob("*.json")):
             m = _MANIFEST_RE.match(path.name)
-            if not m:
-                continue
-            subset_key = f"{m['partition']}-{m['split']}"
-            manifests_by_subset[subset_key].append((m["reader"], path))
+            if m:
+                key = f"{m['partition']}-{m['split']}"
+                manifests.setdefault(key, []).append((m["reader"], path))
 
-        cuts: list[Cut] = []
-        for subset_name in target_subsets:
-            for reader_id, manifest_path in manifests_by_subset[subset_name]:
-                for row in self._read_jsonl(manifest_path):
-                    audio_rel = row.get("audio_filepath")
-                    text = row.get("text_normalized") or row.get("text") or ""
-                    if not audio_rel:
-                        # Skip rows missing the only field we can't synthesize.
+        found = [s for s in _OFFICIAL_SUBSETS if s in manifests]
+        cuts = CutCollector(self.name, ctx)
+        for subset_name in self._pick_subsets(
+            subsets, known=_OFFICIAL_SUBSETS, found=found, where=corpus
+        ):
+            for reader_id, manifest_path in manifests[subset_name]:
+                for line in manifest_path.read_text(encoding="utf-8-sig").splitlines():
+                    if not line.strip():
                         continue
-                    audio_path = effective_root / audio_rel
-                    if not audio_path.is_file():
-                        # Skip rather than abort — partial extracts happen.
+                    try:
+                        row = json.loads(line)
+                        audio_path = corpus / row["audio_filepath"]
+                    except (json.JSONDecodeError, KeyError, TypeError):
+                        cuts.skip("unusable manifest row", f"{manifest_path.name}: {line[:80]}")
                         continue
-                    utt_id = audio_path.stem
-                    speaker = row.get("speaker") or row.get("reader_id") or reader_id
-                    rec = recording_from_file(audio_path, recording_id=utt_id)
-                    cuts.append(
-                        Cut(
-                            id=utt_id,
-                            recording_id=rec.id,
-                            start=0.0,
-                            duration=rec.duration,
-                            recording=rec,
-                            supervisions=[
-                                Supervision(
-                                    id=f"{utt_id}__text",
-                                    recording_id=rec.id,
-                                    start=0.0,
-                                    duration=rec.duration,
-                                    text=text,
-                                    speaker=str(speaker),
-                                    language=_LANGUAGE,
-                                )
-                            ],
-                            provenance=Provenance(
-                                source_cut_id=None,
-                                generated_by="hifitts_recipe@1",
-                                stage_name=ctx.stage_name,
-                                created_at=datetime.now(timezone.utc),
-                                pipeline_run_id=ctx.pipeline_run_id,
-                            ),
-                            custom={
-                                "subset": subset_name,
-                                "reader_id": str(reader_id),
-                            },
-                        )
+                    cuts.add(
+                        # e.g. secretagent_01_conrad_0085: book, chapter, author, number
+                        audio_path.stem,
+                        audio_path,
+                        text=row.get("text_normalized") or row.get("text") or "",
+                        speaker=reader_id,
+                        language=_LANGUAGE,
+                        custom={"subset": subset_name, "reader_id": reader_id},
                     )
-        return CutSet(cuts)
-
-    @staticmethod
-    def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-        """Parse a JSON Lines manifest, skipping unparsable rows.
-
-        Hi-Fi TTS manifests are dense JSONL — one object per line — but
-        the occasional trailing blank line or BOM crops up in mirrors.
-        Skip rather than abort so a single bad line doesn't sink the
-        whole subset.
-        """
-        rows: list[dict[str, Any]] = []
-        for line in path.read_text(encoding="utf-8").splitlines():
-            line = line.strip().lstrip("﻿")
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(obj, dict):
-                rows.append(obj)
-        return rows
+        return cuts.finish(corpus)
 
 
 register_recipe(HiFiTTSRecipe())

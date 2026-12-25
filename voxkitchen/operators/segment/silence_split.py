@@ -7,6 +7,7 @@ from typing import ClassVar
 import numpy as np
 
 from voxkitchen.operators.base import Operator, OperatorConfig
+from voxkitchen.operators.custom_fields import SEGMENT_CLEARS, segment_custom
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
@@ -34,13 +35,7 @@ class SilenceSplitOperator(Operator):
     reads_audio_bytes = True
     required_extras: ClassVar[list[str]] = ["segment"]
     reads: ClassVar[list[str]] = ["audio"]
-    clears: ClassVar[list[str]] = [
-        "supervisions.text",
-        "supervisions.language",
-        "supervisions.speaker",
-        "supervisions.gender",
-        "metrics.*",
-    ]
+    clears: ClassVar[list[str]] = SEGMENT_CLEARS
 
     def setup(self) -> None:
         import librosa
@@ -87,6 +82,7 @@ class SilenceSplitOperator(Operator):
                     start=cut.start + start_sec,
                     duration=duration_sec,
                     recording=cut.recording,
+                    channel=cut.channel,
                     supervisions=[],
                     metrics={},
                     provenance=Provenance(
@@ -96,7 +92,7 @@ class SilenceSplitOperator(Operator):
                         created_at=now_utc(),
                         pipeline_run_id=pipeline_run_id,
                     ),
-                    custom=cut.custom,
+                    custom=segment_custom(cut),
                 )
             )
         return children

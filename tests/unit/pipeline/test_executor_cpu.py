@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -174,3 +175,73 @@ def test_failing_cut_recorded_to_errors_jsonl(tmp_path: Path) -> None:
     assert records[0]["cut_id"] == "fail-1"
     assert records[0]["stage"] == ctx.stage_name
     assert "deliberate failure" in records[0]["error"]
+
+
+class AlwaysFailingOperator(Operator):
+    name = "always_failing_for_test"
+    config_cls = OperatorConfig
+
+    def process(self, cuts: CutSet) -> CutSet:
+        raise RuntimeError("model exploded")
+
+
+def test_stage_where_every_cut_failed_is_an_error(tmp_path: Path) -> None:
+    ctx = _ctx(tmp_path)
+    with pytest.raises(RuntimeError, match=r"all 3 cut\(s\) failed.*model exploded"):
+        CpuPoolExecutor(num_workers=1).run(
+            AlwaysFailingOperator, OperatorConfig(), CutSet([_cut(f"c{i}") for i in range(3)]), ctx
+        )
+    # The per-cut details are still there for `vkit inspect errors`.
+    assert len((ctx.stage_dir / "_errors.jsonl").read_text().splitlines()) == 3
+
+
+class DropOrFailOperator(Operator):
+    name = "drop_or_fail_for_test"
+    config_cls = OperatorConfig
+
+    def process(self, cuts: CutSet) -> CutSet:
+        if any(c.id == "corrupt" for c in cuts):
+            raise RuntimeError("cannot read")
+        return CutSet([])
+
+
+def test_stage_that_drops_the_other_cuts_on_purpose_succeeds(tmp_path: Path) -> None:
+    """VAD over silent files plus one corrupt file: empty, but not broken."""
+    cuts = CutSet([_cut("silent-1"), _cut("corrupt"), _cut("silent-2")])
+    result = CpuPoolExecutor(num_workers=1).run(
+        DropOrFailOperator, OperatorConfig(), cuts, _ctx(tmp_path)
+    )
+    assert len(result) == 0
+
+
+@pytest.mark.parametrize(("memory_gb", "workers"), [(64.0, 8), (9.0, 2), (1.0, 1), (None, 8)])
+def test_models_on_the_cpu_get_as_many_workers_as_fit_in_memory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, memory_gb: float | None, workers: int
+) -> None:
+    """Each worker loads its own model: 16 copies of Whisper large do not fit a laptop."""
+    from voxkitchen.pipeline import executor
+
+    monkeypatch.setattr(executor, "cuda_available", lambda: False)
+    monkeypatch.setattr(executor, "_available_memory_gb", lambda: memory_gb)
+    ctx = replace(_ctx(tmp_path), num_cpu_workers=8)
+    chosen = executor.make_executor("gpu", ctx)
+    assert isinstance(chosen, CpuPoolExecutor)
+    assert chosen.num_workers == workers
+    assert executor.make_executor("cpu", ctx).num_workers == 8  # type: ignore[attr-defined]
+
+
+def test_memory_limit_of_a_container_counts(tmp_path: Path) -> None:
+    """/proc/meminfo shows the memory of the host, also with ``docker run --memory``."""
+    from voxkitchen.pipeline.executor import _cgroup_memory_gb
+
+    proc, sys = tmp_path / "proc", tmp_path / "sys"
+    assert _cgroup_memory_gb(proc, sys) is None
+
+    group = sys / "fs/cgroup/user.slice/job.scope"
+    group.mkdir(parents=True)
+    (proc / "self").mkdir(parents=True)
+    (proc / "self/cgroup").write_text("0::/user.slice/job.scope\n")
+    (group / "memory.max").write_text("max\n")
+    assert _cgroup_memory_gb(proc, sys) is None
+    (group.parent / "memory.max").write_text(f"{4 * 1024**3}\n")
+    assert _cgroup_memory_gb(proc, sys) == 4

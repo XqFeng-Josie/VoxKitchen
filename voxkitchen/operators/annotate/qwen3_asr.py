@@ -34,7 +34,7 @@ class Qwen3AsrConfig(OperatorConfig):
     language: str | None = None  # None = auto-detect; any code/name accepted
     return_timestamps: bool = False  # word-level timestamps via ForcedAligner
     aligner_model: str = "Qwen/Qwen3-ForcedAligner-0.6B"
-    max_new_tokens: int = 512
+    max_new_tokens: int = 512  # raise it for long cuts, the transcript stops there
 
 
 @register_operator
@@ -42,7 +42,8 @@ class Qwen3AsrOperator(Operator):
     """Transcribe audio using Qwen3-ASR.
 
     30 languages + 22 Chinese dialects. Set ``return_timestamps=True``
-    to also get word-level timestamps (uses ForcedAligner internally).
+    to also get word-level timestamps (uses ForcedAligner internally), stored
+    in ``cut.custom["word_alignments"]`` in seconds from the start of the cut.
     """
 
     name = "qwen3_asr"
@@ -52,7 +53,11 @@ class Qwen3AsrOperator(Operator):
     reads_audio_bytes = True
     required_extras: ClassVar[list[str]] = ["align"]
     reads: ClassVar[list[str]] = ["audio"]
-    writes: ClassVar[list[str]] = ["supervisions.text", "supervisions.language"]
+    writes: ClassVar[list[str]] = [
+        "supervisions.text",
+        "supervisions.language",
+        "custom.word_alignments",  # only with return_timestamps
+    ]
 
     _model: Any
 

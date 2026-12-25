@@ -39,7 +39,6 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from voxkitchen.pipeline.context import RunContext
-    from voxkitchen.pipeline.executor import CpuPoolExecutor, GpuPoolExecutor
 
 logger = logging.getLogger("voxkitchen.stage_runner")
 
@@ -88,7 +87,7 @@ def run_stage(
     # Importing this populates the registry with operators this env can load.
     import voxkitchen.operators  # noqa: F401  (side effect)
     from voxkitchen.operators.registry import MissingExtrasError, UnknownOperatorError, get_operator
-    from voxkitchen.pipeline.executor import CpuPoolExecutor, GpuPoolExecutor
+    from voxkitchen.pipeline.executor import make_executor
     from voxkitchen.schema.cutset import CutSet
     from voxkitchen.schema.io import SCHEMA_VERSION, HeaderRecord
 
@@ -109,19 +108,7 @@ def run_stage(
         print(f"stage_runner: invalid config for {op_name!r}: {exc}", file=sys.stderr)
         return 1
 
-    # Executor selection: same logic as the in-process runner. We re-use
-    # Cpu/GpuPoolExecutor here, which internally use multiprocessing.spawn
-    # — that's fine, each subprocess-pool worker is in the SAME env as
-    # this stage_runner, just forked from it.
-    from voxkitchen.pipeline.runner import _gpu_available  # reuse helper
-
-    executor: CpuPoolExecutor | GpuPoolExecutor
-    if str(op_cls.device) == "gpu" and ctx.num_gpus > 0 and _gpu_available():
-        executor = GpuPoolExecutor(num_gpus=ctx.num_gpus)
-    else:
-        if str(op_cls.device) == "gpu" and not _gpu_available():
-            logger.info("GPU not available, falling back to CPU executor")
-        executor = CpuPoolExecutor(num_workers=max(1, ctx.num_cpu_workers))
+    executor = make_executor(op_cls.device, ctx)
 
     try:
         cuts_in = CutSet.from_jsonl_gz(input_path)

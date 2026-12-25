@@ -23,6 +23,9 @@ from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.provenance import Provenance
 from voxkitchen.schema.supervision import Supervision
 
+REFERENCE = Path(__file__).resolve().parents[4] / "scripts/sweep/fixtures/audio/zh-tiny.wav"
+CONFIG = TtsCosyVoiceConfig(mode="cross_lingual", reference_audio=str(REFERENCE))
+
 
 def _text_cut(cid: str, text: str) -> Cut:
     return Cut(
@@ -59,14 +62,6 @@ def test_tts_cosyvoice_produces_audio() -> None:
     assert TtsCosyVoiceOperator.device == "gpu"
 
 
-def test_tts_cosyvoice_config_defaults() -> None:
-    config = TtsCosyVoiceConfig()
-    assert config.model_id == "FunAudioLLM/CosyVoice2-0.5B"
-    assert config.mode == "sft"
-    assert config.spk_id == "default"
-    assert config.reference_audio is None
-
-
 def test_tts_cosyvoice_infer_failure_propagates(tmp_path: Path, monkeypatch, make_run_context):
     """_infer() raising must propagate out of process() — not be swallowed.
 
@@ -79,17 +74,16 @@ def test_tts_cosyvoice_infer_failure_propagates(tmp_path: Path, monkeypatch, mak
 
     monkeypatch.setattr(TtsCosyVoiceOperator, "_infer", _exploding_infer)
 
-    op = TtsCosyVoiceOperator(TtsCosyVoiceConfig(), make_run_context("tts"))
+    op = TtsCosyVoiceOperator(CONFIG, make_run_context("tts"))
     with pytest.raises(RuntimeError, match="simulated cosyvoice crash"):
         op.process(CutSet([_text_cut("c0", "hello")]))
 
 
 @pytest.mark.slow
-def test_tts_cosyvoice_sft_mode(tmp_path: Path, make_run_context) -> None:
+def test_tts_cosyvoice_clones_a_voice(tmp_path: Path, make_run_context) -> None:
     ctx = make_run_context("tts")
     cs = CutSet([_text_cut("c0", "你好，这是一个语音合成测试。")])  # noqa: RUF001
-    config = TtsCosyVoiceConfig(mode="sft")
-    op = TtsCosyVoiceOperator(config, ctx)
+    op = TtsCosyVoiceOperator(CONFIG, ctx)
     op.setup()
     result = op.process(cs)
     op.teardown()
@@ -100,7 +94,7 @@ def test_tts_cosyvoice_sft_mode(tmp_path: Path, make_run_context) -> None:
     assert Path(audio_path).exists()
     info = sf.info(audio_path)
     assert info.samplerate == 24000
-    assert info.duration > 0.1
+    assert 1 < info.duration < 8  # it babbles on if transformers does not fit
     assert out.provenance.generated_by == "tts_cosyvoice"
 
 
@@ -122,8 +116,7 @@ def test_tts_cosyvoice_skips_cut_without_text(tmp_path: Path, make_run_context) 
     )
     ctx = make_run_context("tts")
     cs = CutSet([cut_no_text])
-    config = TtsCosyVoiceConfig()
-    op = TtsCosyVoiceOperator(config, ctx)
+    op = TtsCosyVoiceOperator(CONFIG, ctx)
     op.setup()
     result = op.process(cs)
     op.teardown()

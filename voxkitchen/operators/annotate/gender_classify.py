@@ -3,7 +3,7 @@
 Supported methods:
 
 - ``f0`` — Pitch-based (librosa pyin). Fastest, no model download, ~80-85% on clean adult speech.
-- ``speechbrain`` — SpeechBrain classifier. Needs a pretrained model, ~95%+ accuracy.
+- ``speechbrain`` — SpeechBrain classifier. You must supply a model trained for gender.
 - ``inaspeechsegmenter`` — INA Speech Segmenter. Well-tested, ~90-95%, also detects speech/music.
 
 Users choose the method that fits their accuracy/speed/dependency requirements.
@@ -14,7 +14,7 @@ Example YAML::
       op: gender_classify
       args:
         method: f0              # fast, no model needed
-        # method: speechbrain   # more accurate, needs model download
+        # method: speechbrain   # needs speechbrain_model: <a gender classifier>
         # method: inaspeechsegmenter  # well-tested, needs tensorflow
 """
 
@@ -24,11 +24,14 @@ from typing import ClassVar, Literal
 
 import numpy as np
 
+from voxkitchen.operators.annotate._common import load_mono
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.supervision import Supervision
-from voxkitchen.utils.audio import load_audio_for_cut
+
+# Names speakers, not genders: with it every cut would come out as "o".
+_SPEAKER_ID_MODEL = "speechbrain/spkrec-ecapa-voxceleb"
 
 
 class GenderClassifyConfig(OperatorConfig):
@@ -36,7 +39,7 @@ class GenderClassifyConfig(OperatorConfig):
     # F0 settings
     f0_threshold: float = 165.0  # Hz boundary between male/female
     # SpeechBrain settings
-    speechbrain_model: str = "speechbrain/spkrec-ecapa-voxceleb"
+    speechbrain_model: str = _SPEAKER_ID_MODEL  # must be overridden
     # inaSpeechSegmenter has no tunable params
 
 
@@ -51,10 +54,9 @@ class GenderClassifyOperator(Operator):
       model download, but only ~80-85% accurate on clean adult speech.
       Fails on children, elderly, or noisy audio.
 
-    - ``speechbrain``: Use a SpeechBrain EncoderClassifier. More accurate
-      (~95%+) but requires model download. Default model is a speaker
-      recognition model (placeholder) — override ``speechbrain_model``
-      with a true gender classifier for best results.
+    - ``speechbrain``: Use a SpeechBrain EncoderClassifier trained for gender.
+      Set ``speechbrain_model`` to one whose labels contain ``male`` and
+      ``female``; the default recognizes speakers and is rejected.
 
     - ``inaspeechsegmenter``: Use INA's speech segmenter which jointly
       detects speech/music/noise and classifies gender. Well-tested in
@@ -79,6 +81,12 @@ class GenderClassifyOperator(Operator):
             # No setup needed — librosa is already a dep
             pass
         elif method == "speechbrain":
+            if self.config.speechbrain_model == _SPEAKER_ID_MODEL:
+                raise ValueError(
+                    f"gender_classify method='speechbrain' needs speechbrain_model to be a "
+                    f"gender classifier; {_SPEAKER_ID_MODEL!r} recognizes speakers. "
+                    f"Use method='f0' if you do not have one."
+                )
             import torch
             from speechbrain.inference.classifiers import EncoderClassifier
 
@@ -116,9 +124,7 @@ class GenderClassifyOperator(Operator):
         assert isinstance(self.config, GenderClassifyConfig)
         out = []
         for cut in cuts:
-            audio, sr = load_audio_for_cut(cut)
-            if audio.ndim == 2:
-                audio = audio[:, 0]
+            audio, sr = load_mono(cut)
 
             # pyin returns (f0, voiced_flag, voiced_probs)
             f0, voiced, _ = librosa.pyin(
@@ -157,9 +163,8 @@ class GenderClassifyOperator(Operator):
 
         out = []
         for cut in cuts:
-            audio, _sr = load_audio_for_cut(cut)
-            if audio.ndim == 2:
-                audio = audio[:, 0]
+            # classify_batch takes [batch, samples] and assumes 16 kHz
+            audio, _sr = load_mono(cut, 16000)
             tensor = torch.from_numpy(audio).unsqueeze(0)
             _prob, _score, _idx, text_lab = self._sb_classifier.classify_batch(tensor)
             label = str(text_lab[0]).lower()
@@ -187,19 +192,19 @@ class GenderClassifyOperator(Operator):
     def _process_ina(self, cuts: CutSet) -> CutSet:
         """Gender via inaSpeechSegmenter."""
         import tempfile
+        from pathlib import Path
 
         import soundfile as sf
 
         out = []
         for cut in cuts:
-            audio, sr = load_audio_for_cut(cut)
-            if audio.ndim == 2:
-                audio = audio[:, 0]
+            audio, sr = load_mono(cut)
 
             # inaSpeechSegmenter needs a file path
-            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
-                sf.write(f.name, audio, sr)
-                segments = self._ina_segmenter(f.name)
+            with tempfile.TemporaryDirectory(prefix="vkit-gender-") as tmp:
+                wav_path = Path(tmp) / "cut.wav"
+                sf.write(wav_path, audio, sr)
+                segments = self._ina_segmenter(str(wav_path))
 
             # segments is list of (label, start, end) where label in
             # {"male", "female", "noEnergy", "noise", "music"}

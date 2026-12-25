@@ -4,10 +4,13 @@ FLEURS (Few-shot Learning Evaluation of Universal Representations of Speech)
 is available on HuggingFace. This recipe uses the ``datasets`` library to
 download audio and transcriptions, then converts them into a CutSet.
 
+Subsets are the language configurations of https://huggingface.co/datasets/google/fleurs,
+such as ``en_us``, ``cmn_hans_cn`` (Mandarin) or ``yue_hant_hk`` (Cantonese).
+
 Usage::
 
     # Download
-    vkit docker download --tag slim fleurs --root ./data/fleurs --subsets en_us,zh_cn
+    vkit docker download --tag slim fleurs --root ./data/fleurs --subsets en_us,cmn_hans_cn
 
     # In pipeline YAML
     ingest:
@@ -16,29 +19,37 @@ Usage::
       args:
         root: ./data/fleurs
         subsets: [en_us]
+
+On disk::
+
+    <root>/en_us/
+      dataset_dict.json, train/, validation/, test/   # the Arrow dataset
+      audio/<split>/<number>.wav                      # its recordings as files
+
+Several speakers read each sentence, so the sentence id does not identify a
+recording. Cut ids are ``fleurs-<language>-<split>-<sentence id>-<file name>``,
+e.g. ``fleurs-en_us-validation-1548-10010138729160973689``. FLEURS does not say
+who the speaker is, only the gender.
 """
 
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import soundfile as sf
-
 from voxkitchen.ingest.recipes import register_recipe
-from voxkitchen.ingest.recipes.base import Recipe
-from voxkitchen.schema.cut import Cut
+from voxkitchen.ingest.recipes.base import CutCollector, Gender, Recipe
 from voxkitchen.schema.cutset import CutSet
-from voxkitchen.schema.provenance import Provenance
-from voxkitchen.schema.recording import AudioSource, Recording
-from voxkitchen.schema.supervision import Supervision
 
 if TYPE_CHECKING:
     from voxkitchen.pipeline.context import RunContext
 
 logger = logging.getLogger(__name__)
+
+# Class labels of the ``gender`` column: male, female, other.
+_GENDERS: tuple[Gender, ...] = ("m", "f", "o")
 
 
 class FleursRecipe(Recipe):
@@ -48,113 +59,83 @@ class FleursRecipe(Recipe):
         """Download FLEURS via HuggingFace datasets library."""
         from datasets import load_dataset
 
-        languages = subsets or ["en_us"]
         root.mkdir(parents=True, exist_ok=True)
-        for lang in languages:
+        for lang in subsets or ["en_us"]:
             logger.info("downloading FLEURS language: %s", lang)
-            ds = load_dataset(
-                "google/fleurs",
-                lang,
-                cache_dir=str(root / ".cache"),
-                trust_remote_code=True,
-            )
-            ds.save_to_disk(str(root / lang))
+            ds = load_dataset("google/fleurs", lang, cache_dir=str(root / ".cache"))
+            with self._unpacking(root, lang):
+                ds.save_to_disk(str(root / lang))
+                for _ in self._rows(ds, lang, root / lang):
+                    pass  # writes the audio files
             logger.info("saved %s to %s", lang, root / lang)
 
     def prepare(self, root: Path, subsets: list[str] | None, ctx: RunContext) -> CutSet:
         """Parse downloaded FLEURS data into CutSet."""
         from datasets import load_from_disk
 
-        languages = subsets or self._discover_languages(root)
-        cuts: list[Cut] = []
-
-        for lang in languages:
-            lang_dir = root / lang
-            if not lang_dir.is_dir():
-                logger.warning("language dir not found: %s, skipping", lang_dir)
-                continue
-
-            ds = load_from_disk(str(lang_dir))
-            for split_name in ds:
-                for row in ds[split_name]:
-                    cut = self._row_to_cut(row, lang, split_name, ctx)
-                    if cut is not None:
-                        cuts.append(cut)
-
-        return CutSet(cuts)
-
-    def _row_to_cut(
-        self,
-        row: dict[str, Any],
-        lang: str,
-        split: str,
-        ctx: RunContext,  # type: ignore[type-arg]
-    ) -> Cut | None:
-        """Convert a HuggingFace dataset row to a Cut."""
-        audio_info = row.get("audio", {})
-        audio_path = audio_info.get("path")
-        if not audio_path or not Path(audio_path).exists():
-            return None
-
-        utt_id = f"fleurs-{lang}-{row.get('id', 0)}"
-        text = row.get("transcription", "") or row.get("raw_transcription", "")
-        sr = audio_info.get("sampling_rate", 16000)
-
-        try:
-            info = sf.info(audio_path)
-            duration = info.duration
-            num_samples = info.frames
-            num_channels = info.channels
-            sr = info.samplerate
-        except Exception:
-            # Fallback: estimate from array if available
-            arr = audio_info.get("array")
-            if arr is not None:
-                import numpy as np
-
-                duration = float(len(np.asarray(arr))) / sr
-                num_samples = len(np.asarray(arr))
-            else:
-                return None
-            num_channels = 1
-
-        rec = Recording(
-            id=utt_id,
-            sources=[AudioSource(type="file", channels=[0], source=audio_path)],
-            sampling_rate=sr,
-            num_samples=num_samples,
-            duration=duration,
-            num_channels=num_channels,
-        )
-
-        return Cut(
-            id=utt_id,
-            recording_id=rec.id,
-            start=0.0,
-            duration=duration,
-            recording=rec,
-            supervisions=[
-                Supervision(
-                    id=f"{utt_id}__text",
-                    recording_id=rec.id,
-                    start=0.0,
-                    duration=duration,
-                    text=text,
+        self._corpus_dir(root, subsets=subsets)
+        found = sorted(p.parent.name for p in root.glob("*/dataset_dict.json"))
+        cuts = CutCollector(self.name, ctx)
+        for config in self._pick_subsets(subsets, found=found, where=root):
+            ds = load_from_disk(str(root / config))
+            for lang, split, row, audio_path in self._rows(ds, config, root / config):
+                cuts.add(
+                    f"fleurs-{lang}-{split}-{row['id']}-{audio_path.stem}",
+                    audio_path,
+                    text=row["transcription"] or row["raw_transcription"],
                     language=lang.split("_")[0],  # en_us → en
+                    gender=_GENDERS[row["gender"]],
+                    custom={
+                        "subset": split,
+                        "fleurs_language": lang,
+                        "sentence_id": row["id"],
+                        "raw_text": row["raw_transcription"],
+                    },
                 )
-            ],
-            provenance=Provenance(
-                source_cut_id=None,
-                generated_by="fleurs_recipe@1",
-                stage_name=ctx.stage_name,
-                created_at=datetime.now(timezone.utc),
-                pipeline_run_id=ctx.pipeline_run_id,
-            ),
-            custom={"subset": split, "fleurs_language": lang},
-        )
+        return cuts.finish(root)
 
-    def _discover_languages(self, root: Path) -> list[str]:
-        return sorted(p.name for p in root.iterdir() if p.is_dir() and p.name != ".cache")
+    def _rows(
+        self, ds: Any, config: str, directory: Path
+    ) -> Iterator[tuple[str, str, dict[str, Any], Path]]:
+        """Yield ``(language, split, row, audio file)``, creating missing audio files."""
+        from datasets import Audio
+
+        # By default ``datasets`` decodes every recording it hands out, which
+        # needs torchcodec from version 4 on. This gives file name and bytes.
+        for split, rows in ds.cast_column("audio", Audio(decode=False)).items():
+            for row in rows:
+                lang, folder = config, directory / "audio" / split
+                if config == "all":
+                    # One configuration with the rows of every language. File
+                    # names are only known to be unique within a language.
+                    lang = rows.features["lang_id"].int2str(row["lang_id"])
+                    folder = folder / lang
+                yield lang, split, row, self._audio_file(row, folder)
+
+    @staticmethod
+    def _audio_file(row: dict[str, Any], directory: Path) -> Path:
+        """Return the recording of a row as a file in *directory*, writing it if needed.
+
+        The dataset keeps the audio inside its Arrow files, next to a bare file
+        name, while a Recording needs a file it can point to.
+        """
+        source = Path(row["audio"]["path"])
+        content = row["audio"]["bytes"]
+        if content is None:
+            return source
+        path = directory / source.name
+        if not path.is_file() or path.stat().st_size != len(content):
+            partial = path.with_name(f"{path.name}.partial")
+            try:
+                directory.mkdir(parents=True, exist_ok=True)
+                partial.write_bytes(content)
+                partial.replace(path)
+            except OSError as exc:
+                raise FileNotFoundError(
+                    f"fleurs: {path} does not exist yet and cannot be written ({exc}). Data from "
+                    "an older download needs one run with write access to that directory."
+                ) from exc
+        return path
 
 
 register_recipe(FleursRecipe())

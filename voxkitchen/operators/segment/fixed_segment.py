@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import ClassVar
 
 from voxkitchen.operators.base import Operator, OperatorConfig
+from voxkitchen.operators.custom_fields import SEGMENT_CLEARS, segment_custom
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
@@ -34,13 +35,7 @@ class FixedSegmentOperator(Operator):
     produces_audio = False
     reads_audio_bytes = False
     reads: ClassVar[list[str]] = ["audio"]
-    clears: ClassVar[list[str]] = [
-        "supervisions.text",
-        "supervisions.language",
-        "supervisions.speaker",
-        "supervisions.gender",
-        "metrics.*",
-    ]
+    clears: ClassVar[list[str]] = SEGMENT_CLEARS
 
     def process(self, cuts: CutSet) -> CutSet:
         assert isinstance(self.config, FixedSegmentConfig)
@@ -64,6 +59,7 @@ class FixedSegmentOperator(Operator):
                         start=cut.start + t,
                         duration=chunk,
                         recording=cut.recording,
+                        channel=cut.channel,
                         supervisions=[],
                         metrics={},
                         provenance=Provenance(
@@ -75,7 +71,7 @@ class FixedSegmentOperator(Operator):
                                 getattr(self, "ctx", None), "pipeline_run_id", "unknown"
                             ),
                         ),
-                        custom=cut.custom,
+                        custom=segment_custom(cut),
                     )
                 )
                 t += seg_dur

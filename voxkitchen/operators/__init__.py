@@ -16,6 +16,7 @@ from voxkitchen.operators.noop import identity as _noop_identity  # noqa: F401
 
 # --- segment (optional: webrtcvad, librosa) ---
 from voxkitchen.operators.segment import fixed_segment as _seg_fixed  # noqa: F401
+from voxkitchen.operators.segment import speaker_segment as _seg_speaker  # noqa: F401
 
 try:
     from voxkitchen.operators.segment import webrtc_vad as _seg_webrtc  # noqa: F401
@@ -164,8 +165,10 @@ try:
 except ImportError:
     pass  # pyarrow not installed
 
+from voxkitchen.operators.pack import pack_finetune as _pack_finetune  # noqa: F401
 from voxkitchen.operators.pack import pack_jsonl as _pack_jsonl  # noqa: F401
 from voxkitchen.operators.pack import pack_kaldi as _pack_kaldi  # noqa: F401
+from voxkitchen.operators.pack import pack_lhotse as _pack_lhotse  # noqa: F401
 from voxkitchen.operators.registry import (
     MissingExtrasError,
     UnknownOperatorError,

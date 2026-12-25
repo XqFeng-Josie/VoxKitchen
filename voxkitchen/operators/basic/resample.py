@@ -11,7 +11,13 @@ from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.provenance import Provenance
-from voxkitchen.utils.audio import load_audio_for_cut, recording_from_file, save_audio
+from voxkitchen.utils.audio import (
+    load_audio_for_cut,
+    rebase_supervisions,
+    recording_from_file,
+    save_audio,
+    with_origin,
+)
 from voxkitchen.utils.time import now_utc
 
 _Audio = np.ndarray[Any, np.dtype[np.float32]]
@@ -52,16 +58,8 @@ class ResampleOperator(Operator):
 
             out_path = derived_dir / f"{cut.id}.wav"
             save_audio(out_path, audio, target_sr)
-            new_rec = recording_from_file(
-                out_path, recording_id=f"{cut.recording_id}_rs{target_sr}"
-            )
+            new_rec = recording_from_file(out_path, recording_id=f"{cut.id}_rs{target_sr}")
 
-            # Track absolute position in the original source — see
-            # ffmpeg_convert.py for rationale.
-            custom = dict(cut.custom) if cut.custom else {}
-            parent_origin_start = float(custom.get("origin_start", 0.0))
-            custom["origin_start"] = round(parent_origin_start + cut.start, 3)
-            custom["origin_end"] = round(parent_origin_start + cut.start + cut.duration, 3)
             out_cuts.append(
                 Cut(
                     id=f"{cut.id}__rs{target_sr}",
@@ -69,7 +67,7 @@ class ResampleOperator(Operator):
                     start=0.0,
                     duration=new_rec.duration,
                     recording=new_rec,
-                    supervisions=cut.supervisions,
+                    supervisions=rebase_supervisions(cut, new_rec),
                     metrics=cut.metrics,
                     provenance=Provenance(
                         source_cut_id=cut.id,
@@ -78,7 +76,7 @@ class ResampleOperator(Operator):
                         created_at=now_utc(),
                         pipeline_run_id=self.ctx.pipeline_run_id,
                     ),
-                    custom=custom,
+                    custom=with_origin(cut),
                 )
             )
         return CutSet(out_cuts)

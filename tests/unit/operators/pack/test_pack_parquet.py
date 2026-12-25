@@ -101,3 +101,13 @@ def test_pack_parquet_has_columns(tmp_path: Path) -> None:
 
     # Returns cuts unchanged
     assert [c.id for c in result] == ["c0", "c1"]
+
+
+def test_metric_that_only_some_cuts_have_is_exported(tmp_path: Path, make_run_context) -> None:
+    """Regression: the columns were those of the first row, so CER could disappear."""
+    import pyarrow.parquet as pq
+
+    op_cls = get_operator("pack_parquet")
+    cuts = [_cut("a"), _cut("b").model_copy(update={"metrics": {"cer": 0.5}})]
+    op_cls(op_cls.config_cls(output_dir=str(tmp_path)), make_run_context()).process(CutSet(cuts))
+    assert pq.read_table(tmp_path / "metadata.parquet")["metrics_cer"].to_pylist() == [None, 0.5]

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import ClassVar
 
+from voxkitchen.operators.annotate._common import load_mono
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.supervision import Supervision
-from voxkitchen.utils.audio import load_audio_for_cut
+from voxkitchen.utils.gpu import cuda_available
 from voxkitchen.utils.language import normalize_language
 
 
@@ -42,11 +43,10 @@ class FasterWhisperAsrOperator(Operator):
     writes: ClassVar[list[str]] = ["supervisions.text", "supervisions.language"]
 
     def setup(self) -> None:
-        import torch
         from faster_whisper import WhisperModel
 
         assert isinstance(self.config, FasterWhisperAsrConfig)
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = "cuda" if cuda_available() else "cpu"
         compute_type = self.config.compute_type
         if device == "cpu" and compute_type == "float16":
             compute_type = "int8"  # float16 not supported on CPU
@@ -61,10 +61,8 @@ class FasterWhisperAsrOperator(Operator):
         assert isinstance(self.config, FasterWhisperAsrConfig)
         out = []
         for cut in cuts:
-            audio, _sr = load_audio_for_cut(cut)
-            # Ensure 1-D (mono) — faster-whisper expects (samples,)
-            if audio.ndim == 2:
-                audio = audio[:, 0]
+            # faster-whisper takes bare samples and assumes 16 kHz
+            audio, _sr = load_mono(cut, 16000)
             segments, info = self._model.transcribe(
                 audio,
                 beam_size=self.config.beam_size,

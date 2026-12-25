@@ -158,56 +158,71 @@ def _write_fake_schemas(tmp_path: Path) -> Path:
     return schemas_path
 
 
-def test_run_warns_when_used_outside_managed_runtime(tmp_path: Path, monkeypatch) -> None:
-    # The runtime-detection logic now lives in voxkitchen.cli.hints — patch
-    # it there so warn_if_unmanaged_runtime() sees False regardless of host.
+def test_run_lists_missing_dependencies_before_starting(tmp_path: Path, monkeypatch) -> None:
+    """A pipeline this environment cannot run must fail up front with both ways
+    to fix it, not with ModuleNotFoundError after some stages already ran."""
     import voxkitchen.cli.hints as hints_module
 
-    monkeypatch.setattr(hints_module, "is_managed_runtime", lambda: False)
-
-    yaml_path = tmp_path / "pipeline.yaml"
+    missing = {"pitch_stats": ["pyworld"]}
+    monkeypatch.setattr(hints_module, "missing_modules", lambda op: missing.get(op, []))
+    input_manifest = tmp_path / "in.jsonl.gz"
+    _seed_manifest(input_manifest, n=1)
+    yaml_path = tmp_path / "p.yaml"
     yaml_path.write_text(
         f"""
 version: "0.1"
-name: dryrun
+name: missing-deps
 work_dir: {tmp_path / "work"}
-ingest: {{ source: manifest, args: {{ path: {tmp_path / "in.jsonl.gz"} }} }}
+ingest: {{ source: manifest, args: {{ path: {input_manifest} }} }}
 stages:
   - {{ name: s0, op: identity }}
+  - {{ name: pitch, op: pitch_stats }}
 """,
         encoding="utf-8",
     )
 
-    result = CliRunner().invoke(app, ["run", str(yaml_path), "--dry-run"])
+    result = CliRunner().invoke(app, ["run", str(yaml_path)])
 
-    assert result.exit_code == 0
-    assert "current Python environment" in result.output
-    assert "VoxKitchen Docker runtimes" in result.output
-    assert "vkit docker run <yaml>" in result.output
+    assert result.exit_code == 1
+    assert "pitch_stats: needs pyworld" in result.output
+    assert "vkit docker run --tag slim" in result.output
+    assert 'pip install "voxkitchen[pitch]"' in result.output
+    assert not (tmp_path / "work").exists()
 
 
-def test_run_does_not_warn_inside_managed_runtime(tmp_path: Path, monkeypatch) -> None:
-    import voxkitchen.cli.hints as hints_module
-
-    monkeypatch.setattr(hints_module, "is_managed_runtime", lambda: True)
-
-    yaml_path = tmp_path / "pipeline.yaml"
+def test_run_resume_continues_the_latest_run(tmp_path: Path) -> None:
+    """Regression: with ${run_id} in work_dir (the default in every template)
+    a second invocation always started from scratch."""
+    input_manifest = tmp_path / "in.jsonl.gz"
+    _seed_manifest(input_manifest, n=2)
+    yaml_path = tmp_path / "p.yaml"
     yaml_path.write_text(
         f"""
 version: "0.1"
-name: dryrun
-work_dir: {tmp_path / "work"}
-ingest: {{ source: manifest, args: {{ path: {tmp_path / "in.jsonl.gz"} }} }}
+name: resumable
+work_dir: {tmp_path}/work/${{name}}-${{run_id}}
+num_cpu_workers: 1
+ingest: {{ source: manifest, args: {{ path: {input_manifest} }} }}
 stages:
   - {{ name: s0, op: identity }}
+  - {{ name: s1, op: identity }}
 """,
         encoding="utf-8",
     )
+    runner = CliRunner()
+    assert runner.invoke(app, ["run", str(yaml_path), "--stop-at", "s0"]).exit_code == 0
+    (run_dir,) = (tmp_path / "work").iterdir()
+    first_stage_mtime = (run_dir / "00_s0" / "cuts.jsonl.gz").stat().st_mtime_ns
 
-    result = CliRunner().invoke(app, ["run", str(yaml_path), "--dry-run"])
+    assert runner.invoke(app, ["run", str(yaml_path), "--resume"]).exit_code == 0
 
-    assert result.exit_code == 0
-    assert "intended for VoxKitchen Docker runtimes" not in result.output
+    assert [d.name for d in (tmp_path / "work").iterdir()] == [run_dir.name]
+    assert (run_dir / "01_s1" / "_SUCCESS").exists()
+    assert (run_dir / "00_s0" / "cuts.jsonl.gz").stat().st_mtime_ns == first_stage_mtime
+
+    # Without the flag a new run starts.
+    assert runner.invoke(app, ["run", str(yaml_path)]).exit_code == 0
+    assert len(list((tmp_path / "work").iterdir())) == 2
 
 
 def test_run_dry_run_uses_schema_fallback_for_out_of_env_operator(
@@ -394,3 +409,36 @@ stages:
     warn_idx = output.index("all 3 input cuts were dropped")
     complete_idx = output.index("pipeline complete")
     assert warn_idx < complete_idx, "warning must appear before 'pipeline complete'"
+
+
+def test_resume_ignores_runs_of_other_pipelines(tmp_path: Path) -> None:
+    """With a shared work_dir pattern, --resume must not overwrite another
+    pipeline's results."""
+    from voxkitchen.cli.run import find_latest_run_id
+
+    def _pipeline(name: str, manifest: str) -> Path:
+        _seed_manifest(tmp_path / manifest, n=2)
+        path = tmp_path / f"{name}-{manifest}.yaml"
+        path.write_text(
+            f"""
+version: "0.1"
+name: {name}
+work_dir: {tmp_path}/runs/${{run_id}}
+num_cpu_workers: 1
+ingest: {{ source: manifest, args: {{ path: {tmp_path / manifest} }} }}
+stages:
+  - {{ name: s0, op: identity }}
+""",
+            encoding="utf-8",
+        )
+        return path
+
+    one = _pipeline("one", "in1.jsonl.gz")
+    assert CliRunner().invoke(app, ["run", str(one)]).exit_code == 0
+    assert find_latest_run_id(one) is not None
+    assert find_latest_run_id(_pipeline("two", "in1.jsonl.gz")) is None  # other name
+    assert find_latest_run_id(_pipeline("one", "in2.jsonl.gz")) is None  # other data
+
+    result = CliRunner().invoke(app, ["run", str(_pipeline("two", "in1.jsonl.gz")), "--resume"])
+    assert "starting a new one" in result.output
+    assert len(list((tmp_path / "runs").iterdir())) == 2

@@ -2,7 +2,7 @@
 
 Creates WebDataset-compatible tar files at ``<output_dir>/shard-NNNNN.tar``.
 Each sample contains:
-  ``<key>.audio.wav``       - raw WAV bytes (if the file exists on disk)
+  ``<key>.audio.wav``       - the cut's audio (only its time range, not the whole file)
   ``<key>.metadata.json``   - JSON-encoded cut metadata
 """
 
@@ -15,6 +15,8 @@ from typing import ClassVar
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cutset import CutSet
+from voxkitchen.utils.audio import cut_wav_bytes, spans_whole_file
+from voxkitchen.utils.text import cut_text, unused_name
 
 
 class PackWebDatasetConfig(OperatorConfig):
@@ -26,13 +28,17 @@ class PackWebDatasetConfig(OperatorConfig):
 
 @register_operator
 class PackWebDatasetOperator(Operator):
-    """Export CutSet as WebDataset tar shards with embedded audio."""
+    """Export CutSet as WebDataset tar shards with embedded audio.
+
+    Each sample has ``audio.wav`` and ``metadata.json``. The sample key is the cut
+    id with dots replaced by underscores; ``metadata.json`` has the id itself.
+    """
 
     name = "pack_webdataset"
     config_cls = PackWebDatasetConfig
     device = "cpu"
     parallelizable = False
-    produces_audio = True
+    produces_audio = False  # the cuts keep pointing at their existing audio
     reads_audio_bytes = True
     required_extras: ClassVar[list[str]] = ["pack"]
     optional_reads: ClassVar[list[str]] = ["supervisions.text"]
@@ -45,19 +51,28 @@ class PackWebDatasetOperator(Operator):
         out_dir = Path(self.config.output_dir or str(self.ctx.stage_dir / "wds_output"))
         out_dir.mkdir(parents=True, exist_ok=True)
         pattern = str(out_dir / "shard-%05d.tar")
+        # A previous run may have written more shards than this one will.
+        for stale in out_dir.glob("shard-[0-9][0-9][0-9][0-9][0-9].tar"):
+            stale.unlink()
 
+        keys: set[str] = set()
         with wds.ShardWriter(pattern, maxcount=self.config.shard_size) as sink:
             for cut in input_cuts:
-                audio_path = cut.recording.sources[0].source if cut.recording else None
-                sample: dict[str, object] = {"__key__": cut.id}
-                if audio_path and Path(audio_path).exists():
-                    with open(audio_path, "rb") as f:
-                        sample["audio.wav"] = f.read()
+                # WebDataset takes everything up to the first dot as the key.
+                key = unused_name(cut.id.replace(".", "_"), keys)
+                keys.add(key)
+                sample: dict[str, object] = {"__key__": key}
+                if cut.recording is not None:
+                    source = Path(cut.recording.sources[0].source)
+                    if spans_whole_file(cut) and source.suffix.lower() == ".wav":
+                        sample["audio.wav"] = source.read_bytes()
+                    else:
+                        sample["audio.wav"] = cut_wav_bytes(cut)
                 sample["metadata.json"] = json.dumps(
                     {
                         "id": cut.id,
                         "duration": cut.duration,
-                        "text": next((s.text for s in cut.supervisions if s.text), None),
+                        "text": cut_text(cut),
                     }
                 ).encode()
                 sink.write(sample)

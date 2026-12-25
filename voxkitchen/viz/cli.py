@@ -15,12 +15,35 @@ from pathlib import Path
 from rich.console import Console
 from rich.table import Table
 
+from voxkitchen.pipeline.checkpoint import existing_stage_dirs
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.io import IncompatibleSchemaError
 from voxkitchen.viz.stats import compute_cutset_stats
 
 console = Console()
+
+
+def _find_run(path: Path) -> Path | None:
+    """Return the run directory to show, or None after printing an error.
+
+    Pipelines usually write to ``work/<name>-<run id>``. For ``work`` itself this
+    is the latest run in it.
+    """
+    if not path.is_dir():
+        console.print(f"[red]error:[/red] work_dir does not exist: {path}")
+        return None
+    if existing_stage_dirs(path):
+        return path
+    runs = [
+        snapshot for snapshot in path.glob("*/run.yaml") if existing_stage_dirs(snapshot.parent)
+    ]
+    if not runs:
+        console.print(f"[red]error:[/red] no pipeline run in {path}")
+        return None
+    latest = max(runs, key=lambda snapshot: snapshot.stat().st_mtime).parent
+    console.print(f"[dim]latest run: {latest}[/dim]")
+    return latest
 
 
 def render_cuts_stats(manifest_path: Path) -> bool:
@@ -83,11 +106,11 @@ def render_cuts_stats(manifest_path: Path) -> bool:
 
 def render_run_summary(work_dir: Path) -> bool:
     """Print pipeline run summary. Returns False if work_dir is missing."""
-    if not work_dir.exists():
-        console.print(f"[red]error:[/red] work_dir does not exist: {work_dir}")
+    run_dir = _find_run(work_dir)
+    if run_dir is None:
         return False
-    stage_dirs = sorted(d for d in work_dir.iterdir() if d.is_dir() and d.name[:2].isdigit())
-    console.print(f"\n[bold]Pipeline run: {work_dir.name}[/bold]")
+    stage_dirs = existing_stage_dirs(run_dir)
+    console.print(f"\n[bold]Pipeline run: {run_dir.name}[/bold]")
     for sd in stage_dirs:
         success = (sd / "_SUCCESS").exists()
         manifest = sd / "cuts.jsonl.gz"
@@ -118,32 +141,40 @@ def render_run_summary(work_dir: Path) -> bool:
 
 def render_trace(cut_id: str, work_dir: Path) -> bool:
     """Walk the provenance chain for *cut_id*. Returns False if input missing."""
-    if not work_dir.exists():
-        console.print(f"[red]error:[/red] work_dir does not exist: {work_dir}")
+    run_dir = _find_run(work_dir)
+    if run_dir is None:
         return False
 
-    # Build lookup: cut_id → Cut across all stages (latest stage wins)
-    stage_dirs = sorted(d for d in work_dir.iterdir() if d.is_dir() and d.name[:2].isdigit())
-    all_cuts: dict[str, tuple[str, Cut]] = {}
+    # One lookup per stage: a cut keeps its id through stages that only annotate it.
+    stage_dirs = existing_stage_dirs(run_dir)
+    by_stage: list[tuple[str, dict[str, Cut]]] = []
     for sd in stage_dirs:
         manifest = sd / "cuts.jsonl.gz"
         if manifest.exists():
             try:
-                for c in CutSet.from_jsonl_gz(manifest):
-                    all_cuts[c.id] = (sd.name, c)
+                by_stage.append((sd.name, {c.id: c for c in CutSet.from_jsonl_gz(manifest)}))
             except Exception:
                 continue
 
-    if cut_id not in all_cuts:
+    def _find(wanted: str, before: int) -> tuple[int, Cut] | None:
+        """Latest stage below ``before`` that contains ``wanted``."""
+        for i in range(before - 1, -1, -1):
+            if wanted in by_stage[i][1]:
+                return i, by_stage[i][1][wanted]
+        return None
+
+    if _find(cut_id, len(by_stage)) is None:
         console.print(f"[red]error:[/red] cut {cut_id!r} not found in any stage")
         return False
 
     # Walk the chain
     console.print(f"\n[bold]Provenance trace for {cut_id}[/bold]\n")
     current_id: str | None = cut_id
+    search_before = len(by_stage)
     depth = 0
-    while current_id and current_id in all_cuts:
-        stage_name, cut = all_cuts[current_id]
+    while current_id and (found := _find(current_id, search_before)) is not None:
+        stage_idx, cut = found
+        stage_name = by_stage[stage_idx][0]
         indent = "  " * depth
         if depth > 0:
             console.print(f"{indent}↑")
@@ -154,14 +185,20 @@ def render_trace(cut_id: str, work_dir: Path) -> bool:
             console.print(f"{indent}  generated_by: {p.generated_by}")
             console.print(f"{indent}  created_at:   {p.created_at}")
             current_id = p.source_cut_id
+            # The parent predates the stage that generated this cut.
+            generated_at = next(
+                (i for i, (n, _) in enumerate(by_stage) if n[3:] == p.stage_name), stage_idx
+            )
+            search_before = min(stage_idx, generated_at)
         else:
             current_id = None
         depth += 1
         if depth > 50:
             console.print(f"{indent}  [yellow]... (chain truncated at 50)[/yellow]")
+            current_id = None
             break
 
-    if current_id and current_id not in all_cuts:
+    if current_id:
         indent = "  " * depth
         console.print(f"{indent}↑")
         console.print(f"{indent}[dim]{current_id}[/dim]  (source — not in pipeline stages)")
@@ -170,10 +207,10 @@ def render_trace(cut_id: str, work_dir: Path) -> bool:
 
 def render_errors(work_dir: Path) -> bool:
     """Print _errors.jsonl from each stage. Returns False if work_dir missing."""
-    if not work_dir.exists():
-        console.print(f"[red]error:[/red] work_dir does not exist: {work_dir}")
+    run_dir = _find_run(work_dir)
+    if run_dir is None:
         return False
-    stage_dirs = sorted(d for d in work_dir.iterdir() if d.is_dir() and d.name[:2].isdigit())
+    stage_dirs = existing_stage_dirs(run_dir)
     found = False
     for sd in stage_dirs:
         err_file = sd / "_errors.jsonl"

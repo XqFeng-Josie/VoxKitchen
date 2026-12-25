@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import ClassVar
 
+from voxkitchen.operators.annotate._common import load_mono
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.supervision import Supervision
-from voxkitchen.utils.audio import load_audio_for_cut
 from voxkitchen.utils.language import normalize_language
 
 
@@ -50,10 +50,8 @@ class SpeechBrainLangIdOperator(Operator):
 
         out = []
         for cut in cuts:
-            audio, _sr = load_audio_for_cut(cut)
-            # Ensure 1-D mono (speechbrain expects (samples,) wrapped in batch dim)
-            if audio.ndim == 2:
-                audio = audio[:, 0]
+            # classify_batch takes [batch, samples] and assumes 16 kHz
+            audio, _sr = load_mono(cut, 16000)
             tensor = torch.from_numpy(audio)
             _out_prob, _score, _index, text_lab = self._classifier.classify_batch(
                 tensor.unsqueeze(0)

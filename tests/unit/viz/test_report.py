@@ -92,4 +92,31 @@ def test_report_without_plotly(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert report_path.exists()
     html = report_path.read_text()
     assert "VoxKitchen" in html
-    assert "chart unavailable" in html
+    assert "<svg" in html  # charts are inline SVG and need no plotting library
+
+
+def test_report_embeds_audio_and_shows_what_was_dropped(tmp_path: Path, mono_wav_16k: Path) -> None:
+    from voxkitchen.utils.audio import recording_from_file
+
+    rec = recording_from_file(mono_wav_16k)
+    cuts = [
+        _cut(cid, rec.duration).model_copy(update={"recording": rec, "metrics": {"snr": snr}})
+        for cid, snr in (("kept", 25.0), ("noisy", 3.0))
+    ]
+    work_dir = tmp_path / "work"
+    work_dir.mkdir()
+    _write_stage(work_dir, "00_snr", cuts)
+    _write_stage(work_dir, "01_filter", cuts[:1])
+
+    html = generate_report(work_dir).read_text()
+
+    assert html.count("<audio") == 2
+    assert "data:audio/" in html
+    assert "dropped by 01_filter" in html
+
+
+def test_report_escapes_cut_text(tmp_path: Path) -> None:
+    work_dir = tmp_path / "work"
+    work_dir.mkdir()
+    _write_stage(work_dir, "00_vad", [_cut("<script>alert(1)</script>")])
+    assert "<script>" not in generate_report(work_dir).read_text()

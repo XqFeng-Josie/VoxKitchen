@@ -7,6 +7,7 @@ from typing import ClassVar
 import numpy as np
 
 from voxkitchen.operators.base import Operator, OperatorConfig
+from voxkitchen.operators.custom_fields import SEGMENT_CLEARS, segment_custom
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
@@ -22,6 +23,7 @@ class WebrtcVadConfig(OperatorConfig):
     aggressiveness: int = 2  # 0-3
     frame_duration_ms: int = 30  # 10, 20, or 30
     min_speech_duration_ms: int = 250
+    min_silence_duration_ms: int = 0  # join regions separated by a shorter pause
     padding_ms: int = 30
 
 
@@ -41,13 +43,7 @@ class WebrtcVadOperator(Operator):
     reads_audio_bytes = True
     required_extras: ClassVar[list[str]] = ["segment"]
     reads: ClassVar[list[str]] = ["audio"]
-    clears: ClassVar[list[str]] = [
-        "supervisions.text",
-        "supervisions.language",
-        "supervisions.speaker",
-        "supervisions.gender",
-        "metrics.*",
-    ]
+    clears: ClassVar[list[str]] = SEGMENT_CLEARS
 
     def setup(self) -> None:
         import webrtcvad
@@ -122,13 +118,21 @@ class WebrtcVadOperator(Operator):
         if in_speech:
             regions.append((region_start, len(speech_flags) * frame_ms))
 
+        # Join regions split by a pause too short to be a real boundary
+        merged: list[tuple[float, float]] = []
+        for start_ms, end_ms in regions:
+            if merged and start_ms - merged[-1][1] < self.config.min_silence_duration_ms:
+                merged[-1] = (merged[-1][0], end_ms)
+            else:
+                merged.append((start_ms, end_ms))
+
         # Filter by min_speech_duration and expand by padding_ms
         min_ms = self.config.min_speech_duration_ms
         pad_ms = self.config.padding_ms
         total_ms = len(audio) / sr * 1000.0
 
         filtered: list[tuple[float, float]] = []
-        for start_ms, end_ms in regions:
+        for start_ms, end_ms in merged:
             if (end_ms - start_ms) < min_ms:
                 continue
             padded_start = max(0.0, start_ms - pad_ms)
@@ -151,6 +155,7 @@ class WebrtcVadOperator(Operator):
                     start=start_sec,
                     duration=duration_sec,
                     recording=cut.recording,
+                    channel=cut.channel,
                     supervisions=[],
                     metrics={},
                     provenance=Provenance(
@@ -160,7 +165,7 @@ class WebrtcVadOperator(Operator):
                         created_at=now_utc(),
                         pipeline_run_id=pipeline_run_id,
                     ),
-                    custom=cut.custom,
+                    custom=segment_custom(cut),
                 )
             )
         return children

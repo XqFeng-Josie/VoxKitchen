@@ -20,10 +20,15 @@ from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
+from voxkitchen.utils.text import cut_text
 
 logger = logging.getLogger(__name__)
 
 _TAG_RE = re.compile(r"<\|[^|]*\|>")
+# One CJK ideograph or kana, or a run of anything else. These scripts are written
+# without spaces, so a sentence would otherwise count as a single word.
+_CJK = r"\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0002a6df"
+_CJK_OR_WORD_RE = re.compile(rf"[{_CJK}]|[^{_CJK}]+")
 
 
 def normalize_text(text: str) -> str:
@@ -35,12 +40,23 @@ def normalize_text(text: str) -> str:
     3. Remove punctuation and whitespace (character-level CER standard for CJK)
     4. Lowercase
     """
-    text = _TAG_RE.sub("", text)
-    text = unicodedata.normalize("NFKC", text)
-    # Keep CJK ideographs (U+4E00-U+9FFF, CJK ext A/B) + ASCII alphanumerics
-    text = re.sub(r"[^\w一-鿿㐀-䶿\U00020000-\U0002a6df]", "", text)
-    text = re.sub(r"\s+", "", text)
-    return text.lower()
+    return "".join(_normalized_words(text))
+
+
+def _normalized_words(text: str) -> list[str]:
+    """Like :func:`normalize_text`, but keep the word boundaries."""
+    text = unicodedata.normalize("NFKC", _TAG_RE.sub(" ", text)).lower()
+    # Apostrophes belong to the word ("don't"); other punctuation separates words.
+    text = re.sub(r"['\u2019]", "", text)
+    # \w does not match combining marks, which are the vowels of Hindi, Tamil or Thai.
+    return "".join(
+        c if c.isalnum() or unicodedata.category(c).startswith("M") else " " for c in text
+    ).split()
+
+
+def _wer_tokens(words: list[str]) -> list[str]:
+    """Split words into WER units: Chinese and Japanese count per character."""
+    return [token for word in words for token in _CJK_OR_WORD_RE.findall(word)]
 
 
 class CerWerConfig(OperatorConfig):
@@ -63,6 +79,9 @@ class CerWerOperator(Operator):
     - Punctuation is discarded
     - Text is lowercased
     This makes CER directly comparable across different ASR backends.
+
+    CER ignores spaces. WER counts words separated by spaces, and every character
+    of Chinese and Japanese text as one word.
     """
 
     name = "cer_wer"
@@ -83,19 +102,17 @@ class CerWerOperator(Operator):
                 out.append(cut)
                 continue
 
-            hyp = ""
-            for sup in cut.supervisions:
-                if sup.text:
-                    hyp = sup.text
-                    break
-
+            hyp = cut_text(cut) or ""
             ref_str = str(ref)
             if self.config.normalize:
-                hyp = normalize_text(hyp)
-                ref_str = normalize_text(ref_str)
+                hyp_words, ref_words = _normalized_words(hyp), _normalized_words(ref_str)
+                hyp, ref_str = "".join(hyp_words), "".join(ref_words)
+            else:
+                hyp_words, ref_words = hyp.split(), ref_str.split()
+            hyp_tokens, ref_tokens = _wer_tokens(hyp_words), _wer_tokens(ref_words)
 
             cer = _edit_distance(list(hyp), list(ref_str)) / max(len(ref_str), 1)
-            wer = _edit_distance(hyp.split(), ref_str.split()) / max(len(ref_str.split()), 1)
+            wer = _edit_distance(hyp_tokens, ref_tokens) / max(len(ref_tokens), 1)
 
             metrics = dict(cut.metrics)
             metrics["cer"] = round(min(cer, 1.0), 4)

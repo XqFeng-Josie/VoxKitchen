@@ -50,27 +50,28 @@ Speakers are extracted from the path layout: under
 ``data/<spk>/<utt>.flac`` the parent dir name is the speaker id;
 under ``eval/enroll/`` and ``eval/test/`` the speaker id is the
 dash-prefix of the filename (``id00800-enroll.flac`` → ``id00800``).
+
+Cut ids are ``data-<spk>-<utt>`` for ``data/`` (``data-id00000-singing-01-001``,
+the same for the ``data`` and ``dev`` subsets) and the file name for ``eval/``
+(``id00800-singing-01-001``), which is how ``trials.lst`` refers to them. The
+prefix keeps the two apart: ``eval/test/`` names its files ``<spk>-<utt>`` too,
+and ``dev.lst`` exists because ``data/`` holds more than the dev speakers.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from voxkitchen.ingest.recipes import register_recipe
-from voxkitchen.ingest.recipes.base import Recipe
-from voxkitchen.schema.cut import Cut
+from voxkitchen.ingest.recipes.base import CutCollector, Recipe, find_files
 from voxkitchen.schema.cutset import CutSet
-from voxkitchen.schema.provenance import Provenance
-from voxkitchen.schema.supervision import Supervision
-from voxkitchen.utils.audio import recording_from_file
 
 if TYPE_CHECKING:
     from voxkitchen.pipeline.context import RunContext
 
 _LANGUAGE = "zh"
-_VALID_SUBSETS: tuple[str, ...] = ("data", "dev", "eval")
+_SUBSETS = ("data", "dev", "eval")
 
 
 class CnCelebRecipe(Recipe):
@@ -89,132 +90,65 @@ class CnCelebRecipe(Recipe):
 
     def prepare(self, root: Path, subsets: list[str] | None, ctx: RunContext) -> CutSet:
         # The tarball historically extracts to a top-level directory whose
-        # exact name has varied between releases (CN-Celeb_flac, CN-Celeb,
-        # CN-Celeb_v2). Probe the common ones; fall back to the user-supplied
-        # root if none match.
-        effective_root = root
-        for candidate in ("CN-Celeb_flac", "CN-Celeb", "CN-Celeb_v2"):
-            if (root / candidate).is_dir():
-                effective_root = root / candidate
-                break
+        # exact name has varied between releases.
+        corpus = self._corpus_dir(root, "CN-Celeb_flac", "CN-Celeb", "CN-Celeb_v2")
+        data_dir = corpus / "data"
+        dev_list = corpus / "dev" / "dev.lst"
+        eval_dirs = [
+            d for d in (corpus / "eval" / "enroll", corpus / "eval" / "test") if d.is_dir()
+        ]
 
-        target = subsets or ["data"]
-        for s in target:
-            if s not in _VALID_SUBSETS:
-                raise ValueError(
-                    f"unknown CN-Celeb subset {s!r}; valid values are {list(_VALID_SUBSETS)}"
-                )
+        found = []
+        if data_dir.is_dir():
+            found.append("data")
+            if dev_list.is_file():
+                found.append("dev")
+        if eval_dirs:
+            found.append("eval")
 
-        # Collect (path, source_subset_name) pairs. Dedup on resolved path so
-        # ['data', 'dev'] doesn't emit dev utterances twice — they're a
-        # subset of the data/ audio, not separate files.
-        seen: set[Path] = set()
-        flac_paths: list[tuple[Path, str]] = []
-        for subset_name in target:
-            for flac in self._iter_subset(effective_root, subset_name):
-                resolved = flac.resolve()
-                if resolved in seen or not flac.is_file():
+        cuts = CutCollector(self.name, ctx)
+        # dev is a selection of data/, so asking for both must not add it twice.
+        seen: set[str] = set()
+        picked = self._pick_subsets(subsets or ["data"], known=_SUBSETS, found=found, where=corpus)
+        # dev first, so that its speakers keep the more specific label.
+        for subset_name in sorted(picked, key=lambda s: s != "dev"):
+            if subset_name == "eval":
+                # The eval/lists/*.lst files spell the names with ``.wav`` while
+                # the files are ``.flac``, so list the directories instead.
+                for eval_dir in eval_dirs:
+                    for flac in find_files(eval_dir, "*.flac"):
+                        # id00800-enroll, id00800-singing-01-001
+                        self._add(cuts, flac.stem, flac, flac.stem.split("-")[0], subset_name)
+                continue
+
+            if subset_name == "dev":
+                speakers = dev_list.read_text(encoding="utf-8").split()
+            else:
+                speakers = sorted(p.name for p in data_dir.iterdir() if p.is_dir())
+            for speaker in speakers:
+                if speaker in seen:
                     continue
-                seen.add(resolved)
-                flac_paths.append((flac, subset_name))
-
-        cuts: list[Cut] = []
-        for flac, subset_name in flac_paths:
-            speaker = self._speaker_from_path(flac)
-            utt_id = flac.stem
-            rec = recording_from_file(flac, recording_id=utt_id)
-            cuts.append(
-                Cut(
-                    id=utt_id,
-                    recording_id=rec.id,
-                    start=0.0,
-                    duration=rec.duration,
-                    recording=rec,
-                    supervisions=[
-                        Supervision(
-                            id=f"{utt_id}__speaker",
-                            recording_id=rec.id,
-                            start=0.0,
-                            duration=rec.duration,
-                            text="",  # speaker-id corpus: no transcripts
-                            speaker=speaker,
-                            language=_LANGUAGE,
-                        )
-                    ],
-                    provenance=Provenance(
-                        source_cut_id=None,
-                        generated_by="cnceleb_recipe@1",
-                        stage_name=ctx.stage_name,
-                        created_at=datetime.now(timezone.utc),
-                        pipeline_run_id=ctx.pipeline_run_id,
-                    ),
-                    custom={"subset": subset_name},
-                )
-            )
-        return CutSet(cuts)
+                seen.add(speaker)
+                files = find_files(data_dir / speaker, "*.flac")
+                if not files:
+                    cuts.skip("speaker without audio", data_dir / speaker)
+                for flac in files:
+                    # The file name alone (singing-01-001) repeats for every
+                    # speaker, and <speaker>-<name> is what eval/test/ uses.
+                    self._add(cuts, f"data-{speaker}-{flac.stem}", flac, speaker, subset_name)
+        return cuts.finish(corpus)
 
     @staticmethod
-    def _iter_subset(root: Path, subset_name: str) -> list[Path]:
-        """Return the FLAC paths that belong to *subset_name*.
-
-        - ``data``: walk every FLAC under ``data/``.
-        - ``dev``: read speaker IDs from ``dev/dev.lst``, then walk each
-          ``data/<spk>/*.flac`` — dev is a filter on the data/ audio.
-        - ``eval``: walk ``eval/enroll/*.flac`` plus ``eval/test/*.flac``.
-          These are separate FLAC files from ``data/`` — enrolment and
-          verification trial recordings. The ``eval/lists/*.lst`` files
-          are NOT consulted because they reference ``.wav`` extensions
-          while the on-disk files are ``.flac``; walking the directories
-          directly is both more robust and matches the corpus invariant.
-
-        Missing on-disk structure yields ``[]`` rather than raising — a
-        partial extract should still be ingestable for whatever it does
-        contain.
-        """
-        data_root = root / "data"
-        if subset_name == "data":
-            if not data_root.is_dir():
-                return []
-            return sorted(data_root.rglob("*.flac"))
-
-        if subset_name == "dev":
-            dev_lst = root / "dev" / "dev.lst"
-            if not dev_lst.is_file() or not data_root.is_dir():
-                return []
-            paths: list[Path] = []
-            for line in dev_lst.read_text(encoding="utf-8").splitlines():
-                speaker = line.strip()
-                if not speaker or speaker.startswith("#"):
-                    continue
-                spk_dir = data_root / speaker
-                if spk_dir.is_dir():
-                    paths.extend(sorted(spk_dir.glob("*.flac")))
-            return paths
-
-        # eval
-        paths_eval: list[Path] = []
-        for sub in ("enroll", "test"):
-            d = root / "eval" / sub
-            if d.is_dir():
-                paths_eval.extend(sorted(d.glob("*.flac")))
-        return paths_eval
-
-    @staticmethod
-    def _speaker_from_path(path: Path) -> str:
-        """Extract the speaker id given a FLAC's position in the corpus tree.
-
-        - ``data/<spk>/<utt>.flac`` → parent directory name (``<spk>``).
-        - ``eval/enroll/<spk>-enroll.flac`` and
-          ``eval/test/<spk>-<utt>.flac`` → the speaker id is encoded as
-          the dash-prefix of the filename (``id00800-enroll`` →
-          ``id00800``). The flat ``enroll/`` and ``test/`` directories
-          don't carry the speaker in the path, only in the filename.
-        """
-        if path.parent.name in ("enroll", "test"):
-            stem = path.stem
-            dash = stem.find("-")
-            return stem[:dash] if dash > 0 else stem
-        return path.parent.name
+    def _add(cuts: CutCollector, cut_id: str, flac: Path, speaker: str, subset: str) -> None:
+        cuts.add(
+            cut_id,
+            flac,
+            text="",  # speaker-id corpus: no transcripts
+            speaker=speaker,
+            language=_LANGUAGE,
+            label="speaker",
+            custom={"subset": subset},
+        )
 
 
 register_recipe(CnCelebRecipe())

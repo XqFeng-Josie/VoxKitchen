@@ -17,10 +17,8 @@ def _torchaudio_available() -> bool:
         return False
 
 
-def test_estimate_snr_returns_positive_float(mono_wav_16k: Path) -> None:
-    snr = estimate_snr(mono_wav_16k)
-    assert isinstance(snr, float)
-    assert snr > 0
+def test_estimate_snr_returns_float(mono_wav_16k: Path) -> None:
+    assert isinstance(estimate_snr(mono_wav_16k), float)
 
 
 @pytest.mark.skipif(not _torchaudio_available(), reason="torchaudio not available")

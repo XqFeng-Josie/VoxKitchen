@@ -15,11 +15,17 @@ from typing import Any, ClassVar
 import numpy as np
 
 from voxkitchen.operators.base import Operator, OperatorConfig
+from voxkitchen.operators.custom_fields import ALTERED_AUDIO_CLEARS, altered_audio_custom
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.provenance import Provenance
-from voxkitchen.utils.audio import load_audio_for_cut, recording_from_file, save_audio
+from voxkitchen.utils.audio import (
+    load_audio_for_cut,
+    rebase_supervisions,
+    recording_from_file,
+    save_audio,
+)
 from voxkitchen.utils.time import now_utc
 
 _Audio = np.ndarray[Any, np.dtype[np.float32]]
@@ -46,6 +52,8 @@ class SpeedPerturbOperator(Operator):
     reads_audio_bytes = True
     required_extras = ["audio"]
     reads: ClassVar[list[str]] = ["audio"]
+    writes: ClassVar[list[str]] = ["custom.origin_start", "custom.origin_end"]
+    clears: ClassVar[list[str]] = ALTERED_AUDIO_CLEARS
 
     def process(self, cuts: CutSet) -> CutSet:
         assert isinstance(self.config, SpeedPerturbConfig)
@@ -60,7 +68,7 @@ class SpeedPerturbOperator(Operator):
                 tag = f"sp{factor:.2f}".replace(".", "")
                 out_path = derived_dir / f"{cut.id}__{tag}.wav"
                 save_audio(out_path, perturbed, sr)
-                new_rec = recording_from_file(out_path, recording_id=f"{cut.recording_id}_{tag}")
+                new_rec = recording_from_file(out_path, recording_id=f"{cut.id}_{tag}")
                 out_cuts.append(
                     Cut(
                         id=f"{cut.id}__{tag}",
@@ -68,8 +76,8 @@ class SpeedPerturbOperator(Operator):
                         start=0.0,
                         duration=new_rec.duration,
                         recording=new_rec,
-                        supervisions=cut.supervisions,
-                        metrics=cut.metrics,
+                        supervisions=rebase_supervisions(cut, new_rec, tempo=factor),
+                        metrics={},
                         provenance=Provenance(
                             source_cut_id=cut.id,
                             generated_by=f"speed_perturb@{factor}",
@@ -77,7 +85,7 @@ class SpeedPerturbOperator(Operator):
                             created_at=now_utc(),
                             pipeline_run_id=self.ctx.pipeline_run_id,
                         ),
-                        custom=cut.custom,
+                        custom=altered_audio_custom(cut, tempo=factor),
                     )
                 )
         return CutSet(out_cuts)

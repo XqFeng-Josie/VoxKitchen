@@ -2,7 +2,12 @@
 
 Aligns existing text (from a prior ASR stage) to audio at word/character
 level. Results are stored in ``cut.custom["word_alignments"]`` as a list
-of ``{"text": str, "start": float, "end": float}`` dicts.
+of ``{"text": str, "start": float, "end": float}`` dicts. Times are seconds
+from the start of the cut, unlike supervision times, which count from the
+start of the recording.
+
+If ASR split the cut into several segments, their texts are joined and
+aligned together against the whole cut.
 
 Cuts without text supervisions are passed through unchanged.
 
@@ -20,6 +25,8 @@ from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.utils.audio import load_audio_for_cut
+from voxkitchen.utils.language import normalize_language
+from voxkitchen.utils.text import cut_text
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +70,7 @@ class ForcedAlignOperator(Operator):
         assert isinstance(self.config, ForcedAlignConfig)
         out_cuts: list[Cut] = []
         for cut in cuts:
-            text = self._get_text(cut)
+            text = cut_text(cut)
             if text is None:
                 # Legitimate no-input skip: cut has no text to align against.
                 logger.debug("cut %s has no text, passing through without alignment", cut.id)
@@ -76,21 +83,17 @@ class ForcedAlignOperator(Operator):
             out_cuts.append(cut.model_copy(update={"custom": custom}))
         return CutSet(out_cuts)
 
-    def _get_text(self, cut: Cut) -> str | None:
-        """Extract text from the first supervision that has it."""
-        for sup in cut.supervisions:
-            if sup.text:
-                return sup.text
-        return None
-
     def _align(self, cut: Cut, text: str) -> list[dict[str, Any]]:
         assert isinstance(self.config, ForcedAlignConfig)
         audio, sr = load_audio_for_cut(cut)
+        # The aligner compares with full names ("japanese", "korean") to pick a
+        # tokenizer and splits on spaces otherwise, so "ja" would go wrong.
+        language = normalize_language(self.config.language) or self.config.language
 
         results = self._aligner.align(
             audio=(audio, sr),
             text=text,
-            language=self.config.language,
+            language=language.capitalize(),
         )
 
         word_alignments = []

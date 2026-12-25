@@ -14,6 +14,10 @@ Runtime: ``vkit docker run --tag slim <yaml>``
 
 from __future__ import annotations
 
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from types import ModuleType
 from typing import ClassVar
 
 import numpy as np
@@ -25,6 +29,28 @@ from voxkitchen.schema.cutset import CutSet
 from voxkitchen.utils.audio import load_audio_for_cut
 
 _UTMOS_SR = 16000
+
+
+@contextmanager
+def _without_pypi_speechmos() -> Iterator[None]:
+    """Hide the PyPI ``speechmos`` package while the hub repo is imported.
+
+    The hub repo ships its own ``speechmos`` package. If ``dnsmos_score`` ran
+    earlier in this process, the PyPI one is already in ``sys.modules`` and the
+    hub import fails with "No module named 'speechmos.utmos22'".
+    """
+
+    def _pop() -> dict[str, ModuleType]:
+        names = [n for n in sys.modules if n == "speechmos" or n.startswith("speechmos.")]
+        return {n: sys.modules.pop(n) for n in names}
+
+    hidden = _pop()
+    try:
+        yield
+    finally:
+        if hidden:
+            _pop()
+            sys.modules.update(hidden)
 
 
 class UtmosScoreConfig(OperatorConfig):
@@ -61,9 +87,10 @@ class UtmosScoreOperator(Operator):
         # UTMOS22 MOS predictor via torch.hub (SpeechMOS repo). Pinned tag for
         # reproducibility. Needs only torch — the old `from speechmos import utmos`
         # never worked (speechmos ships aecmos/dnsmos/plcmos, never utmos).
-        self._predictor = torch.hub.load(  # type: ignore[no-untyped-call]
-            "tarepan/SpeechMOS:v1.2.0", "utmos22_strong", trust_repo=True
-        ).to(self._device)
+        with _without_pypi_speechmos():
+            self._predictor = torch.hub.load(  # type: ignore[no-untyped-call]
+                "tarepan/SpeechMOS:v1.2.0", "utmos22_strong", trust_repo=True
+            ).to(self._device)
         self._predictor.eval()
 
     def process(self, cuts: CutSet) -> CutSet:

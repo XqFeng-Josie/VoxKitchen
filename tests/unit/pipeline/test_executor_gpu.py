@@ -154,3 +154,12 @@ def test_gpu_pool_executor_does_not_cut_fallback_non_parallelizable_operator(
 
     with pytest.raises(RuntimeError, match="gpu batch failure"):
         executor.run(_BatchFailingCudaSentinelOperator, _CudaSentinelConfig(), cs, _ctx(tmp_path))
+
+
+def test_gpu_workers_stay_within_the_visible_devices() -> None:
+    """Regression: CUDA_VISIBLE_DEVICES=4,5 was overwritten with 0 and 1."""
+    from voxkitchen.pipeline.executor import _physical_gpu
+
+    assert [_physical_gpu(i, "4,5") for i in range(3)] == ["4", "5", "4"]
+    assert _physical_gpu(0, "GPU-abc") == "GPU-abc"
+    assert [_physical_gpu(i, None) for i in range(2)] == ["0", "1"]

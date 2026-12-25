@@ -22,7 +22,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import time
+from collections import Counter
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,21 +32,20 @@ from pathlib import Path
 import yaml
 
 from voxkitchen.ingest import get_ingest_source
-from voxkitchen.operators.registry import (
-    get_operator,
-)
+from voxkitchen.operators.registry import UnknownOperatorError, get_operator
 from voxkitchen.pipeline.checkpoint import (
+    adopt_unmarked_stages,
     find_last_completed_stage,
+    invalidate_stages,
     is_stage_complete,
+    load_run_snapshot,
     stage_dir_name,
+    stage_fingerprints,
+    stage_index,
     write_success_marker,
 )
 from voxkitchen.pipeline.context import RunContext
-from voxkitchen.pipeline.executor import (
-    CpuPoolExecutor,
-    Executor,
-    GpuPoolExecutor,
-)
+from voxkitchen.pipeline.executor import make_executor
 from voxkitchen.pipeline.gc import compute_gc_plan, empty_trash, run_gc
 from voxkitchen.pipeline.spec import PipelineSpec, StageSpec
 from voxkitchen.runtime.dispatch import StageDispatchFailure, dispatch_stage_to_env
@@ -62,23 +63,6 @@ class StageFailedError(RuntimeError):
         self.stage_name = stage_name
         self.cause = cause
         super().__init__(f"stage {stage_name!r} failed: {cause}")
-
-
-def _gpu_available() -> bool:
-    try:
-        import torch
-
-        return bool(torch.cuda.is_available())
-    except ImportError:
-        return False
-
-
-def _make_executor(device: str, ctx: RunContext) -> Executor:
-    if device == "gpu" and ctx.num_gpus > 0 and _gpu_available():
-        return GpuPoolExecutor(num_gpus=ctx.num_gpus)
-    if device == "gpu" and not _gpu_available():
-        logger.info("GPU not available, falling back to CPU executor")
-    return CpuPoolExecutor(num_workers=max(1, ctx.num_cpu_workers))
 
 
 def _default_num_cpu_workers() -> int:
@@ -103,7 +87,7 @@ def _run_stage_in_process(
     t_start = time.monotonic()
     op_cls = get_operator(stage.op)
     op_cfg = op_cls.config_cls.model_validate(stage.args)
-    executor = _make_executor(op_cls.device, ctx)
+    executor = make_executor(op_cls.device, ctx)
     result = executor.run(op_cls, op_cfg, cuts, ctx)
     wall_time = time.monotonic() - t_start
 
@@ -157,7 +141,8 @@ def _run_stage_in_subprocess(
         prev_dir = work_dir / stage_dir_name(idx - 1, stage_names[idx - 1])
         input_path = prev_dir / "cuts.jsonl.gz"
 
-    if not input_path.exists():
+    # Always rewritten: a file from an earlier run holds the previous ingest.
+    if idx == 0 or not input_path.exists():
         header = HeaderRecord(
             schema_version=SCHEMA_VERSION,
             created_at=datetime.now(tz=timezone.utc),
@@ -229,9 +214,13 @@ def run_pipeline(
 ) -> None:
     """Execute a pipeline end-to-end with resume support.
 
+    Stages already completed in ``spec.work_dir`` with the same configuration
+    are reused; everything from the first missing or changed stage is re-run.
+
     ``stop_at`` — if set, stop after this stage name successfully completes.
-    ``resume_from`` — if set, resume from this stage name (must have a prior
-        stage completed, or start from ingest if resuming from stage 0).
+    ``resume_from`` — if set, re-run this stage and everything after it, even
+        if they already completed. If an earlier stage is incomplete or its
+        configuration changed, the run starts there instead.
     ``keep_intermediates`` — override ``spec.gc_mode`` to ``"keep"``.
     """
     work_dir = Path(spec.work_dir)
@@ -241,7 +230,6 @@ def run_pipeline(
 
     # Prefer the run_id stored in the spec (set by the loader); fall back to path heuristic.
     run_id = spec.run_id if spec.run_id else _extract_run_id(spec.work_dir)
-    _write_run_snapshot(work_dir, spec, run_id)
 
     base_ctx = RunContext(
         work_dir=work_dir,
@@ -257,21 +245,34 @@ def run_pipeline(
     stage_names = [s.name for s in spec.stages]
     gc_plan = compute_gc_plan(spec)
 
-    # Detect resume point
-    if resume_from is not None:
-        if resume_from not in stage_names:
-            raise StageFailedError(
-                resume_from, ValueError(f"unknown stage {resume_from!r}, available: {stage_names}")
-            )
-        start_idx = stage_names.index(resume_from)
-        logger.info("--resume-from %s → starting at stage index %d", resume_from, start_idx)
-    else:
-        last_complete = find_last_completed_stage(work_dir, stage_names)
-        start_idx = 0 if last_complete is None else last_complete + 1
+    # Everything that can fail because of a typo comes before the first change to
+    # work_dir, so that a mistake does not cost the results of earlier stages.
+    _check_stage_args(spec)
+    _check_work_dir_owner(spec, work_dir)
+    adopt_unmarked_stages(work_dir)  # needs the previous run.yaml
+    fingerprints = stage_fingerprints(spec)
+    if stop_at is not None and stop_at not in stage_names:
+        raise StageFailedError(
+            stop_at, ValueError(f"unknown stage {stop_at!r}, available: {stage_names}")
+        )
+    start_idx = _resolve_start_index(spec, work_dir, stage_names, fingerprints, resume_from)
+    if stop_at is not None and stage_names.index(stop_at) < start_idx:
+        logger.info("stage %s already complete in %s, nothing to run", stop_at, work_dir)
+        return
+    if start_idx == len(stage_names):
+        logger.info(
+            "all %d stages already complete in %s, nothing to run "
+            "(use --resume-from %s or another --work-dir to recompute)",
+            start_idx,
+            work_dir,
+            stage_names[0],
+        )
 
     if start_idx == 0:
         # Fresh run — perform ingest
         current_cuts = _run_ingest(spec, base_ctx)
+        _check_unique_ids(current_cuts, stage_name="ingest", fatal=True)
+        _check_input_survives(spec, current_cuts, work_dir)
     else:
         # Resume — load the manifest from the stage just before start_idx.
         prev_idx = start_idx - 1
@@ -288,17 +289,20 @@ def run_pipeline(
         logger.info("resuming from stage %s", prev_dir.name)
         current_cuts = CutSet.from_jsonl_gz(prev_manifest)
 
+    _write_run_snapshot(work_dir, spec, run_id)
+    if start_idx < len(stage_names):
+        invalidate_stages(work_dir, start_idx)
+
     # Execute remaining stages
     for idx in range(start_idx, len(spec.stages)):
         stage = spec.stages[idx]
         stage_ctx = replace(base_ctx, stage_index=idx, stage_name=stage.name)
         stage_dir = stage_ctx.stage_dir
-        stage_dir.mkdir(parents=True, exist_ok=True)
-
-        if is_stage_complete(stage_dir):
-            logger.info("stage %s already complete, skipping", stage.name)
-            current_cuts = CutSet.from_jsonl_gz(stage_dir / "cuts.jsonl.gz")
-            continue
+        # Remove everything an interrupted or outdated attempt left behind. An
+        # operator that receives no cuts does not run, so an old export would
+        # otherwise stay and look like the result of this run.
+        shutil.rmtree(stage_dir, ignore_errors=True)
+        stage_dir.mkdir(parents=True)
 
         n_input = len(current_cuts)
         try:
@@ -316,6 +320,9 @@ def run_pipeline(
             target_env,
             "" if target_env == here else f" ← dispatched from {here}",
         )
+
+        if n_input == 0:
+            _check_no_old_export(stage)
 
         t_start = time.monotonic()
         try:
@@ -343,15 +350,18 @@ def run_pipeline(
             raise StageFailedError(stage.name, exc) from exc
         wall_time = time.monotonic() - t_start
 
+        _check_unique_ids(current_cuts, stage_name=stage.name, fatal=_produces_audio(stage.op))
+        n_failed = _count_errors(stage_dir)
         logger.info(
-            "stage [%d/%d] %s  done → %d cuts out (%.1fs)",
+            "stage [%d/%d] %s  done → %d cuts out (%.1fs)%s",
             idx + 1,
             len(spec.stages),
             stage.name,
             len(current_cuts),
             wall_time,
+            f", {n_failed} failed: see `vkit inspect errors {work_dir}`" if n_failed else "",
         )
-        write_success_marker(stage_dir)
+        write_success_marker(stage_dir, fingerprints[idx])
 
         # GC after each stage
         run_gc(
@@ -380,6 +390,188 @@ def run_pipeline(
     # Success — empty trash (unless keep mode)
     if gc_mode == "aggressive":
         empty_trash(work_dir)
+
+
+def _resolve_start_index(
+    spec: PipelineSpec,
+    work_dir: Path,
+    stage_names: list[str],
+    fingerprints: list[str],
+    resume_from: str | None,
+) -> int:
+    """Return the index of the first stage that has to run."""
+    last_complete = find_last_completed_stage(work_dir, stage_names, fingerprints)
+    first_open = 0 if last_complete is None else last_complete + 1
+    if resume_from is not None:
+        if resume_from not in stage_names:
+            raise StageFailedError(
+                resume_from, ValueError(f"unknown stage {resume_from!r}, available: {stage_names}")
+            )
+        start_idx = stage_names.index(resume_from)
+        if first_open < start_idx:
+            logger.warning(
+                "--resume-from %s: earlier stage %s is incomplete or its configuration "
+                "changed, starting there instead",
+                resume_from,
+                stage_names[first_open],
+            )
+            start_idx = first_open
+    else:
+        start_idx = first_open
+        if start_idx < len(stage_names) and is_stage_complete(
+            work_dir / stage_dir_name(start_idx, stage_names[start_idx])
+        ):
+            logger.info(
+                "stage %s was completed with a different configuration, re-running from there",
+                stage_names[start_idx],
+            )
+
+    # GC may have removed the audio the first stage needs. Back up to the stage
+    # that can regenerate it.
+    while start_idx > 0 and _needs_audio(spec, start_idx):
+        prev = start_idx - 1
+        manifest = work_dir / stage_dir_name(prev, stage_names[prev]) / "cuts.jsonl.gz"
+        if not manifest.exists() or not _lost_derived_audio(manifest, work_dir):
+            break
+        logger.info(
+            "audio written by stage %s was garbage-collected, re-running it", stage_names[prev]
+        )
+        start_idx = prev
+    return start_idx
+
+
+def _needs_audio(spec: PipelineSpec, start_idx: int) -> bool:
+    """True if audio written before ``start_idx`` is still needed.
+
+    Either a later stage reads it, or no later stage writes new audio and the
+    final manifest will point at it.
+    """
+    for stage in spec.stages[start_idx:]:
+        try:
+            op_cls = get_operator(stage.op)
+        except UnknownOperatorError:
+            return True
+        if op_cls.reads_audio_bytes:
+            return True
+        if op_cls.produces_audio:
+            return False
+    return True
+
+
+def _lost_derived_audio(manifest: Path, work_dir: Path) -> bool:
+    """True if the manifest points at audio inside ``work_dir`` that is gone.
+
+    Missing files elsewhere are not ours: no stage could regenerate them.
+    """
+    root = work_dir.resolve()
+    checked: set[str] = set()
+    for cut in CutSet.from_jsonl_gz(manifest, lazy=True):
+        for source in cut.recording.sources if cut.recording else []:
+            if source.type != "file" or source.source in checked:
+                continue
+            checked.add(source.source)
+            path = Path(source.source)
+            if not path.exists() and path.resolve().is_relative_to(root):
+                return True
+    return False
+
+
+def _produces_audio(op_name: str) -> bool:
+    try:
+        return get_operator(op_name).produces_audio
+    except UnknownOperatorError:
+        return False
+
+
+def _check_unique_ids(cuts: CutSet, *, stage_name: str, fatal: bool) -> None:
+    """Catch duplicate cut ids, which make operators overwrite each other's audio."""
+    duplicates = [cid for cid, n in Counter(c.id for c in cuts).items() if n > 1]
+    if not duplicates:
+        return
+    message = (
+        f"{len(duplicates)} cut id(s) occur more than once, e.g. {duplicates[:3]}. "
+        "Cut ids must be unique because derived audio files are named after them"
+    )
+    if fatal:
+        raise StageFailedError(stage_name, ValueError(message))
+    logger.warning("stage %s: %s", stage_name, message)
+
+
+def _count_errors(stage_dir: Path) -> int:
+    errors_path = stage_dir / "_errors.jsonl"
+    if not errors_path.exists():
+        return 0
+    with errors_path.open(encoding="utf-8") as f:
+        return sum(1 for line in f if line.strip())
+
+
+def _check_stage_args(spec: PipelineSpec) -> None:
+    for stage in spec.stages:
+        try:
+            op_cls = get_operator(stage.op)
+        except UnknownOperatorError:
+            continue  # runs in another environment, which checks it
+        try:
+            op_cls.config_cls.model_validate(stage.args)
+        except ValueError as exc:
+            raise StageFailedError(stage.name, exc) from exc
+
+
+def _check_work_dir_owner(spec: PipelineSpec, work_dir: Path) -> None:
+    """Refuse to overwrite the results of a different pipeline."""
+    previous = load_run_snapshot(work_dir)
+    if previous is not None and previous.name != spec.name:
+        raise StageFailedError(
+            spec.stages[0].name,
+            ValueError(
+                f"{work_dir} holds the results of pipeline {previous.name!r}, and this is "
+                f"{spec.name!r}. Set another work_dir, or delete that directory"
+            ),
+        )
+
+
+def _check_input_survives(spec: PipelineSpec, cuts: CutSet, work_dir: Path) -> None:
+    """Refuse to start if the run would delete its own input.
+
+    Stage directories are emptied before their stage runs.
+    """
+    root = work_dir.resolve()
+    files = {s.source for c in cuts if c.recording for s in c.recording.sources if s.type == "file"}
+    if spec.ingest.args.get("path"):
+        files.add(str(spec.ingest.args["path"]))
+    for directory in {Path(f).parent for f in files}:
+        resolved = directory.resolve()
+        if resolved.is_relative_to(root):
+            top = resolved.relative_to(root).parts[:1]
+            if top and stage_index(top[0]) is not None:
+                raise StageFailedError(
+                    "ingest",
+                    ValueError(
+                        f"the input is in {directory}, which this run would empty. "
+                        "Set another work_dir"
+                    ),
+                )
+
+
+def _check_no_old_export(stage: StageSpec) -> None:
+    """Fail if there is nothing to export while an earlier export is still in place.
+
+    Operators do not run without cuts, so the old files would stay and look like
+    the result of this run.
+    """
+    for key in ("output_path", "output_dir"):
+        target = stage.args.get(key)
+        if not target:
+            continue
+        path = Path(target)
+        if path.is_file() or (path.is_dir() and any(path.iterdir())):
+            raise StageFailedError(
+                stage.name,
+                ValueError(
+                    f"no cuts are left to export, but {path} still has the files of an earlier "
+                    "run. Check the filters, or delete those files"
+                ),
+            )
 
 
 def _run_ingest(spec: PipelineSpec, ctx: RunContext) -> CutSet:

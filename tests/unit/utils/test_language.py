@@ -60,9 +60,27 @@ from voxkitchen.utils.language import normalize_language
         ("no", "norwegian"),
         ("nb", "norwegian"),
         ("nn", "norwegian"),
-        # Portuguese with region
+        # With region or script
         ("pt-BR", "portuguese"),
+        ("en-AU", "english"),
+        ("sr_Latn", "serbian"),
+        ("es-419", "spanish"),
+        ("in-the-wild", None),
+        # Taiwan and traditional characters are Mandarin, Hong Kong is Cantonese
+        ("zh-TW", "chinese"),
+        ("zh-Hant-TW", "chinese"),
+        ("zh-HK", "cantonese"),
+        # Detected by Whisper, used to come out as None
+        ("ta", "tamil"),
+        ("Haitian Creole", "haitian creole"),
+        ("jw", "javanese"),
     ],
 )
 def test_normalize_language(inp: str | None, expected: str | None) -> None:
     assert normalize_language(inp) == expected
+
+
+def test_every_whisper_language_is_known() -> None:
+    """An unknown code turns a correctly detected language into no language."""
+    tokenizer = pytest.importorskip("faster_whisper.tokenizer")
+    assert [c for c in tokenizer._LANGUAGE_CODES if normalize_language(c) is None] == []

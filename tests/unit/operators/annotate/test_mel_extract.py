@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
+import pytest
 from voxkitchen.operators.annotate.mel_extract import (
     MelExtractConfig,
     MelExtractOperator,
@@ -80,3 +82,27 @@ def test_mel_extract_records_shape_and_frames(
     assert out.custom["mel_shape"][0] == 80
     assert "mel_frames" in out.metrics
     assert out.metrics["mel_frames"] > 0
+
+
+def _mel(audio_path: Path, ctx) -> np.ndarray:
+    (out,) = MelExtractOperator(MelExtractConfig(), ctx).process(
+        CutSet([_cut_from_path(audio_path)])
+    )
+    return np.load(out.custom["mel_path"])
+
+
+def test_mel_extract_accepts_stereo(stereo_wav_44k: Path, make_run_context) -> None:
+    mel = _mel(stereo_wav_44k, make_run_context("mel"))
+    assert mel.shape == (80, 44100 // 256 + 1)
+
+
+def test_mel_is_the_same_without_torchaudio(
+    mono_wav_16k: Path, make_run_context, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Features must not depend on which optional library the machine has."""
+    pytest.importorskip("torchaudio")
+    pytest.importorskip("librosa")
+    with_torchaudio = _mel(mono_wav_16k, make_run_context("a"))
+    monkeypatch.setitem(sys.modules, "torchaudio", None)  # makes the import fail
+    without = _mel(mono_wav_16k, make_run_context("b"))
+    np.testing.assert_allclose(without, with_torchaudio, atol=1e-2)

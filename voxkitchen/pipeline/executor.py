@@ -16,6 +16,7 @@ from __future__ import annotations
 import json as _json
 import logging
 import multiprocessing as mp
+import os
 import traceback
 from pathlib import Path
 from typing import Any, Protocol
@@ -23,6 +24,7 @@ from typing import Any, Protocol
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.pipeline.context import RunContext
 from voxkitchen.schema.cutset import CutSet
+from voxkitchen.utils.gpu import cuda_available
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +56,22 @@ def _append_errors(errors_path: Path, errors: list[dict[str, str]]) -> None:
     with errors_path.open("w", encoding="utf-8") as f:
         for err in errors:
             f.write(_json.dumps(err, ensure_ascii=False) + "\n")
+
+
+def _finish_stage(
+    ctx: RunContext, n_input: int, good: list[Any], errors: list[dict[str, str]]
+) -> CutSet:
+    """Record per-cut errors and return the surviving cuts.
+
+    Skipping a few bad cuts is by design. A stage where *every* cut failed is a
+    broken stage (missing dependency, wrong arg, dead model), so it raises
+    instead of handing an empty CutSet to the rest of the pipeline. An empty
+    result with fewer errors than cuts is fine: the others were dropped on purpose.
+    """
+    _append_errors(ctx.stage_dir / "_errors.jsonl", errors)
+    if errors and len(errors) >= n_input:
+        raise RuntimeError(f"all {len(errors)} cut(s) failed; first error: {errors[0]['error']}")
+    return CutSet(good)
 
 
 def _cpu_worker(
@@ -138,8 +156,7 @@ class CpuPoolExecutor:
                 show_progress=True,
                 allow_cut_fallback=False,
             )
-            _append_errors(ctx.stage_dir / "_errors.jsonl", errors)
-            return CutSet(good)
+            return _finish_stage(ctx, len(cuts), good, errors)
 
         effective_workers = min(self.num_workers, len(cuts))
         shards = cuts.split(effective_workers)
@@ -152,8 +169,7 @@ class CpuPoolExecutor:
                 list(shards[0]),
                 show_progress=True,
             )
-            _append_errors(ctx.stage_dir / "_errors.jsonl", errors)
-            return CutSet(good)
+            return _finish_stage(ctx, len(cuts), good, errors)
 
         tasks = [(op_cls, config_json, ctx, list(shard)) for shard in shards]
 
@@ -166,8 +182,18 @@ class CpuPoolExecutor:
         for good, errors in results:
             merged.extend(good)
             all_errors.extend(errors)
-        _append_errors(ctx.stage_dir / "_errors.jsonl", all_errors)
-        return CutSet(merged)
+        return _finish_stage(ctx, len(cuts), merged, all_errors)
+
+
+def _physical_gpu(worker_idx: int, visible: str | None) -> str:
+    """Pick the device for GPU worker ``worker_idx``.
+
+    When the caller already restricted ``CUDA_VISIBLE_DEVICES`` (a scheduler, or
+    a user sharing the machine), workers index into that list. Using the raw
+    worker index would land on GPUs that belong to someone else.
+    """
+    devices = [d.strip() for d in (visible or "").split(",") if d.strip()]
+    return devices[worker_idx % len(devices)] if devices else str(worker_idx)
 
 
 def _gpu_worker(
@@ -189,7 +215,9 @@ def _gpu_worker(
     """
     import os as _os
 
-    _os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+    _os.environ["CUDA_VISIBLE_DEVICES"] = _physical_gpu(
+        gpu_id, _os.environ.get("CUDA_VISIBLE_DEVICES")
+    )
     from dataclasses import replace as _replace
 
     worker_ctx = _replace(ctx, device="cuda:0")
@@ -262,8 +290,7 @@ class GpuPoolExecutor:
             with ctx_mp.Pool(1) as pool:
                 results = pool.starmap(_gpu_worker, tasks)
             good, errors = results[0]
-            _append_errors(ctx.stage_dir / "_errors.jsonl", errors)
-            return CutSet(good)
+            return _finish_stage(ctx, len(cuts), good, errors)
 
         effective_workers = min(self.num_gpus, len(cuts))
         shards = cuts.split(effective_workers)
@@ -282,5 +309,70 @@ class GpuPoolExecutor:
         for good, errors in results:
             merged.extend(good)
             all_errors.extend(errors)
-        _append_errors(ctx.stage_dir / "_errors.jsonl", all_errors)
-        return CutSet(merged)
+        return _finish_stage(ctx, len(cuts), merged, all_errors)
+
+
+# Room for one worker's model, e.g. Whisper large-v3 in int8.
+_MODEL_MEMORY_GB = 4
+
+
+def make_executor(device: str, ctx: RunContext) -> Executor:
+    """Choose the executor for an operator that prefers ``device``."""
+    n_workers = max(1, ctx.num_cpu_workers)
+    if device != "gpu":
+        return CpuPoolExecutor(num_workers=n_workers)
+    if ctx.num_gpus > 0 and cuda_available():
+        return GpuPoolExecutor(num_gpus=ctx.num_gpus)
+
+    # Every worker loads its own copy of the model.
+    memory_gb = _available_memory_gb()
+    if memory_gb is not None:
+        n_workers = min(n_workers, max(1, int(memory_gb / _MODEL_MEMORY_GB)))
+    logger.info("GPU not available, running on the CPU with up to %d worker(s)", n_workers)
+    return CpuPoolExecutor(num_workers=n_workers)
+
+
+def _available_memory_gb() -> float | None:
+    """Return the memory that can still be used, or None if the OS does not say."""
+    limits = [gb for gb in (_free_memory_gb(), _cgroup_memory_gb()) if gb is not None]
+    return min(limits, default=None)
+
+
+def _cgroup_memory_gb(proc: Path = Path("/proc"), sys: Path = Path("/sys")) -> float | None:
+    """Return the memory limit of the container, if there is one.
+
+    /proc/meminfo describes the host, also inside ``docker run --memory``.
+    """
+    files = [sys / "fs/cgroup/memory/memory.limit_in_bytes"]  # cgroup v1
+    try:
+        entries = (proc / "self/cgroup").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        entries = []
+    root = sys / "fs/cgroup"
+    for entry in entries:
+        if entry.startswith("0::"):  # cgroup v2; the limits of all parents apply
+            group = root / entry[3:].lstrip("/")
+            files += [d / "memory.max" for d in (group, *group.parents) if d.is_relative_to(root)]
+    limits = []
+    for file in files:
+        try:
+            value = file.read_text(encoding="ascii").strip()
+        except OSError:
+            continue
+        if value.isdigit():  # "max" means no limit
+            limits.append(int(value) / 1024**3)
+    return min(limits, default=None)
+
+
+def _free_memory_gb() -> float | None:
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) / 1024**2
+    except OSError:
+        pass
+    try:
+        # macOS reports only the total; assume that half of it is in use.
+        return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 1024**3 / 2
+    except (ValueError, OSError, AttributeError):
+        return None

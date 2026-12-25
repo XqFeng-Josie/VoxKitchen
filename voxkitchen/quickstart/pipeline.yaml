@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/XqFeng-Josie/VoxKitchen/main/docs/schemas/pipeline.schema.json
+# The pipeline behind `vkit demo`: raw recordings in, clean labelled segments out.
+# Every operator here runs on CPU with the base install (no Docker, no torch).
+
+version: "0.1"
+name: demo
+work_dir: ./work
+num_cpu_workers: 1  # remove this line to use every core on larger datasets
+
+ingest:
+  source: dir
+  args:
+    root: ./data
+
+stages:
+  - name: resample
+    op: resample
+    args: { target_sr: 16000, target_channels: 1 }
+
+  # Split at pauses of 300 ms or more
+  - name: vad
+    op: webrtc_vad
+    args: { aggressiveness: 2, min_silence_duration_ms: 300, min_speech_duration_ms: 500 }
+
+  # Write one loudness-normalized wav per segment
+  - name: loudness
+    op: loudness_normalize
+    args: { target_lufs: -23.0 }
+
+  - name: snr
+    op: snr_estimate
+
+  - name: clipping
+    op: clipping_detect
+
+  # Try changing a threshold and running `vkit run pipeline.yaml` again:
+  # only this stage and the ones after it are recomputed.
+  - name: filter
+    op: quality_score_filter
+    args:
+      conditions: ["duration > 1", "duration < 30", "metrics.snr > 10"]
+
+  - name: pack
+    op: pack_jsonl

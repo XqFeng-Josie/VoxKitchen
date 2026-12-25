@@ -10,7 +10,13 @@ producer's derived files are no longer needed and can be moved to
 ``derived_trash/`` is emptied only after the entire pipeline completes
 successfully. A crash during the run leaves trash in place for diagnostics.
 
-The final stage is never GC'd — its output is the user-facing artifact.
+Three things are never GC'd, because they are the user-facing artifact:
+
+- the output of the final stage,
+- the output of the *last* audio-producing stage. The final manifest still
+  points at those files even when later stages only add metrics or write a
+  JSONL/Kaldi/Parquet index, and
+- audio that a manifest exported in the middle of the pipeline points at.
 """
 
 from __future__ import annotations
@@ -35,9 +41,10 @@ class GcPlan:
 def compute_gc_plan(spec: PipelineSpec) -> GcPlan:
     """Scan a PipelineSpec and produce a GcPlan.
 
-    For each stage whose operator ``produces_audio`` (and is not the final
-    stage), find the last downstream stage whose operator ``reads_audio_bytes``.
-    Record the pair as ``(producer_idx, last_consumer_idx)`` in the plan.
+    For each stage whose operator ``produces_audio`` and whose files no exported
+    manifest references, find the last downstream stage whose operator
+    ``reads_audio_bytes``. Record the pair as ``(producer_idx, last_consumer_idx)``
+    in the plan.
     """
     last_consumer: dict[int, int] = {}
     num_stages = len(spec.stages)
@@ -63,7 +70,11 @@ def compute_gc_plan(spec: PipelineSpec) -> GcPlan:
             try:
                 downstream_op = get_operator(spec.stages[j].op)
             except UnknownOperatorError:
+                consumer_idx = j  # not installed in this environment, may read audio
                 continue
+            if downstream_op.exports_audio_paths:
+                consumer_idx = None
+                break
             if downstream_op.reads_audio_bytes:
                 consumer_idx = j
             if downstream_op.produces_audio:
@@ -72,7 +83,21 @@ def compute_gc_plan(spec: PipelineSpec) -> GcPlan:
         if consumer_idx is not None:
             last_consumer[i] = consumer_idx
 
+    last_producer = _last_audio_producer(spec)
+    if last_producer is not None:
+        last_consumer.pop(last_producer, None)
     return GcPlan(last_consumer=last_consumer)
+
+
+def _last_audio_producer(spec: PipelineSpec) -> int | None:
+    """Index of the last stage that writes audio, or None if no stage does."""
+    for i in range(len(spec.stages) - 1, -1, -1):
+        try:
+            if get_operator(spec.stages[i].op).produces_audio:
+                return i
+        except UnknownOperatorError:
+            continue
+    return None
 
 
 def run_gc(
@@ -108,6 +133,8 @@ def run_gc(
             continue
         target = trash_root / stage_dir_name(producer_idx, producer_name) / "derived"
         target.parent.mkdir(parents=True, exist_ok=True)
+        # Left over when an earlier run stopped before emptying the trash.
+        shutil.rmtree(target, ignore_errors=True)
         shutil.move(str(derived), str(target))
 
 

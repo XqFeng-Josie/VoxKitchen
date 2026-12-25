@@ -11,7 +11,13 @@ from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.provenance import Provenance
-from voxkitchen.utils.audio import load_audio_for_cut, recording_from_file, save_audio
+from voxkitchen.utils.audio import (
+    load_audio_for_cut,
+    rebase_supervisions,
+    recording_from_file,
+    save_audio,
+    with_origin,
+)
 from voxkitchen.utils.time import now_utc
 
 _Audio = np.ndarray[Any, np.dtype[np.float32]]
@@ -31,6 +37,7 @@ class ChannelMergeOperator(Operator):
     produces_audio = True
     reads_audio_bytes = True
     reads: ClassVar[list[str]] = ["audio"]
+    writes: ClassVar[list[str]] = ["custom.origin_start", "custom.origin_end"]
 
     def process(self, cuts: CutSet) -> CutSet:
         assert isinstance(self.config, ChannelMergeConfig)
@@ -45,9 +52,7 @@ class ChannelMergeOperator(Operator):
 
             out_path = derived_dir / f"{cut.id}.wav"
             save_audio(out_path, audio, sr)
-            new_rec = recording_from_file(
-                out_path, recording_id=f"{cut.recording_id}_ch{target_channels}"
-            )
+            new_rec = recording_from_file(out_path, recording_id=f"{cut.id}_ch{target_channels}")
 
             out_cuts.append(
                 Cut(
@@ -56,7 +61,7 @@ class ChannelMergeOperator(Operator):
                     start=0.0,
                     duration=new_rec.duration,
                     recording=new_rec,
-                    supervisions=cut.supervisions,
+                    supervisions=rebase_supervisions(cut, new_rec),
                     metrics=cut.metrics,
                     provenance=Provenance(
                         source_cut_id=cut.id,
@@ -65,7 +70,7 @@ class ChannelMergeOperator(Operator):
                         created_at=now_utc(),
                         pipeline_run_id=self.ctx.pipeline_run_id,
                     ),
-                    custom=cut.custom,
+                    custom=with_origin(cut),
                 )
             )
         return CutSet(out_cuts)

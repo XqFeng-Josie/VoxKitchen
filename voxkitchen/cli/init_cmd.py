@@ -100,8 +100,9 @@ vkit card <work_dir>/<final_stage>/cuts.jsonl.gz --out card.html
 - `vkit datasets` lets you browse the catalog of public datasets you can
   drop into `ingest: {{ source: recipe, recipe: <name> }}` to skip the
   manual download step.
-- Re-running with `--resume-from <stage>` skips already-completed stages
-  — useful when you're tuning a single operator's args.
+- `--resume` continues the most recent run after a crash or Ctrl-C.
+  Edited a stage's args? `--resume` re-runs from that stage onwards and
+  reuses everything before it.
 """
 
 

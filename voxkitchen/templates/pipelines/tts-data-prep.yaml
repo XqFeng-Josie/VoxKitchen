@@ -80,6 +80,7 @@ stages:
     op: forced_align
     args: {}
 
-  # 10. Pack results
+  # 10. Pack results. To get the input files of F5-TTS, GPT-SoVITS and others, add:
+  #     { name: finetune, op: pack_finetune, args: { target: f5-tts } }
   - name: pack
     op: pack_jsonl

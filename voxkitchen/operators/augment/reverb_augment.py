@@ -16,6 +16,7 @@ import soundfile as sf
 from scipy.signal import fftconvolve
 
 from voxkitchen.operators.base import Operator, OperatorConfig
+from voxkitchen.operators.custom_fields import ALTERED_AUDIO_CLEARS, altered_audio_custom
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
@@ -23,6 +24,7 @@ from voxkitchen.schema.provenance import Provenance
 from voxkitchen.utils.audio import (
     AUDIO_EXTENSIONS,
     load_audio_for_cut,
+    rebase_supervisions,
     recording_from_file,
     save_audio,
 )
@@ -44,7 +46,12 @@ class ReverbAugmentOperator(Operator):
     produces_audio = True
     reads_audio_bytes = True
     reads: ClassVar[list[str]] = ["audio"]
-    writes: ClassVar[list[str]] = ["custom.rir_file"]
+    writes: ClassVar[list[str]] = [
+        "custom.rir_file",
+        "custom.origin_start",
+        "custom.origin_end",
+    ]
+    clears: ClassVar[list[str]] = ALTERED_AUDIO_CLEARS
 
     _rir_files: list[Path]
 
@@ -96,9 +103,9 @@ class ReverbAugmentOperator(Operator):
             tag = "reverb"
             out_path = derived_dir / f"{cut.id}__{tag}.wav"
             save_audio(out_path, convolved, sr)
-            new_rec = recording_from_file(out_path, recording_id=f"{cut.recording_id}_{tag}")
+            new_rec = recording_from_file(out_path, recording_id=f"{cut.id}_{tag}")
 
-            custom = dict(cut.custom) if cut.custom else {}
+            custom = altered_audio_custom(cut)
             custom["rir_file"] = rir_path.name
 
             out_cuts.append(
@@ -108,8 +115,8 @@ class ReverbAugmentOperator(Operator):
                     start=0.0,
                     duration=new_rec.duration,
                     recording=new_rec,
-                    supervisions=cut.supervisions,
-                    metrics=cut.metrics,
+                    supervisions=rebase_supervisions(cut, new_rec),
+                    metrics={},
                     provenance=Provenance(
                         source_cut_id=cut.id,
                         generated_by=f"reverb_augment@{rir_path.name}",

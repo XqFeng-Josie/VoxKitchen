@@ -29,6 +29,7 @@ class AudioFingerprintDedupOperator(Operator):
     name = "audio_fingerprint_dedup"
     config_cls = AudioFingerprintDedupConfig
     device = "cpu"
+    parallelizable = False  # a worker sees only its shard, not the duplicates in others
     produces_audio = False
     reads_audio_bytes = True
     required_extras: ClassVar[list[str]] = ["segment", "quality"]

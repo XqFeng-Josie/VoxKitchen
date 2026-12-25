@@ -13,31 +13,23 @@ def test_thorsten_recipe_is_registered() -> None:
 
 
 def test_thorsten_parses_mock_data(mock_thorsten_voice: Path, make_run_context) -> None:
+    """The archive thorsten-de_v02.tgz extracts to ``thorsten-de/``."""
     recipe = get_recipe("thorsten_voice")
     cutset = recipe.prepare(mock_thorsten_voice, None, make_run_context("ingest", stage_index=0))
-    ids = sorted(c.id for c in cutset)
-    assert ids == ["sample_0001", "sample_0002"]
-
-
-def test_thorsten_prefers_normalized_text(mock_thorsten_voice: Path, make_run_context) -> None:
-    recipe = get_recipe("thorsten_voice")
-    cutset = recipe.prepare(mock_thorsten_voice, None, make_run_context("ingest", stage_index=0))
-    by_id = {c.id: c for c in cutset}
-    # Row 1: raw == normalized, so normalized wins (they're equal).
-    assert by_id["sample_0001"].supervisions[0].text == "Hallo Welt."
-    # Row 2: normalized expands "Dr." → "Doktor"; the recipe must use that.
-    assert by_id["sample_0002"].supervisions[0].text == "Hi Doktor Meier."
+    assert {c.id: c.supervisions[0].text for c in cutset} == {
+        "7b3580790ba321f4f97a82d24d49695d": "In Afghanistan gilt kein generelles Tempolimit.",
+        "388be97830d5c101d47435671813bfde": "Das ist doch viel witziger.",
+        "c471284d09361904a5f75a75fbd67018": "Hi Doktor Meier.",
+    }
 
 
 def test_thorsten_raw_text_preserved_in_custom(mock_thorsten_voice: Path, make_run_context) -> None:
-    """When raw and normalized differ, raw is kept in cut.custom['raw_text']."""
+    """When a row has a normalized text, raw is kept in cut.custom['raw_text']."""
     recipe = get_recipe("thorsten_voice")
     cutset = recipe.prepare(mock_thorsten_voice, None, make_run_context("ingest", stage_index=0))
     by_id = {c.id: c for c in cutset}
-    # Row 1 raw == normalized — no need to preserve.
-    assert "raw_text" not in by_id["sample_0001"].custom
-    # Row 2 differs — raw_text preserved.
-    assert by_id["sample_0002"].custom.get("raw_text") == "Hi Dr. Meier."
+    assert "raw_text" not in by_id["388be97830d5c101d47435671813bfde"].custom
+    assert by_id["c471284d09361904a5f75a75fbd67018"].custom == {"raw_text": "Hi Dr. Meier."}
 
 
 def test_thorsten_speaker_language_gender(mock_thorsten_voice: Path, make_run_context) -> None:

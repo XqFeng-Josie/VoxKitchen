@@ -814,19 +814,15 @@ def synthesize(
             - ``"cosyvoice"`` — CosyVoice2, zero-shot voice cloning, GPU
             - ``"fish_speech"`` — Fish-Speech, zero-shot cloning, GPU
 
-        voice: Voice/speaker ID (engine-specific). Defaults:
-
-            - kokoro: ``"af_heart"``
-            - cosyvoice: ``"default"`` (sft mode)
-
+        voice: Voice name (kokoro only). Default: ``"af_heart"``
         language: Language code (kokoro only):
             ``"a"`` (AmE), ``"b"`` (BrE), ``"j"`` (Japanese), ``"z"`` (Mandarin)
         speed: Speech speed multiplier (kokoro only).
         seed: Random seed for speaker sampling (chattts only).
         reference_audio: Path to reference audio for voice cloning
-            (cosyvoice zero_shot/cross_lingual, fish_speech).
-        reference_text: Transcript of reference audio
-            (cosyvoice zero_shot only).
+            (fish_speech, and required for cosyvoice).
+        reference_text: Transcript of the reference audio
+            (cosyvoice, fish_speech).
 
     Returns:
         Path to the output WAV file.
@@ -909,14 +905,8 @@ def synthesize(
             TtsCosyVoiceOperator,
         )
 
-        mode = "sft"
-        if reference_audio and reference_text:
-            mode = "zero_shot"
-        elif reference_audio:
-            mode = "cross_lingual"
         config = TtsCosyVoiceConfig(  # type: ignore[assignment]
-            mode=mode,
-            spk_id=voice or "default",
+            mode="zero_shot" if reference_text else "cross_lingual",
             reference_audio=reference_audio,
             reference_text=reference_text,
         )

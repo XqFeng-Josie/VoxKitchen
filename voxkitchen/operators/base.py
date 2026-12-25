@@ -63,6 +63,9 @@ class Operator(ABC):
     parallelizable: ClassVar[bool] = True
     produces_audio: ClassVar[bool] = False
     reads_audio_bytes: ClassVar[bool] = True
+    # True for exporters whose output names audio files instead of containing them.
+    # Garbage collection keeps those files.
+    exports_audio_paths: ClassVar[bool] = False
     required_extras: ClassVar[list[str]] = []
 
     # ---- Field contract (Workstream A) ---------------------------------

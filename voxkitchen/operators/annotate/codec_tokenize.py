@@ -11,13 +11,11 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-import numpy as np
-
+from voxkitchen.operators.annotate._common import load_mono
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
-from voxkitchen.utils.audio import load_audio_for_cut
 
 
 class CodecTokenizeConfig(OperatorConfig):
@@ -28,7 +26,10 @@ class CodecTokenizeConfig(OperatorConfig):
 
 @register_operator
 class CodecTokenizeOperator(Operator):
-    """Encode audio into discrete codec tokens (EnCodec / DAC)."""
+    """Encode audio into discrete codec tokens (EnCodec / DAC).
+
+    Multi-channel audio is reduced to its first channel.
+    """
 
     name = "codec_tokenize"
     config_cls = CodecTokenizeConfig
@@ -65,9 +66,14 @@ class CodecTokenizeOperator(Operator):
         if self.config.model == "encodec_48khz":
             self._model = EncodecModel.encodec_model_48khz()
             self._codec_sr = 48000
-        else:
+        elif self.config.model == "encodec_24khz":
             self._model = EncodecModel.encodec_model_24khz()
             self._codec_sr = 24000
+        else:
+            raise ValueError(
+                f"unknown encodec model: {self.config.model!r}, "
+                "use 'encodec_24khz' or 'encodec_48khz'"
+            )
         self._model.set_target_bandwidth(self.config.bandwidth)
         self._model.eval()
 
@@ -89,11 +95,11 @@ class CodecTokenizeOperator(Operator):
 
         out_cuts: list[Cut] = []
         for cut in cuts:
-            audio, sr = load_audio_for_cut(cut)
-            audio_resampled = self._resample_if_needed(audio, sr, self._codec_sr)
+            audio, _sr = load_mono(cut, self._codec_sr)
 
             with torch.no_grad():
-                wav = torch.from_numpy(audio_resampled).float().unsqueeze(0).unsqueeze(0)
+                # [batch, channels, samples]; the 48 kHz model is stereo
+                wav = torch.from_numpy(audio).expand(1, self._model.channels, -1)
                 encoded = self._model.encode(wav)
                 # encodec's EncodedFrame is `Tuple[Tensor, Optional[Tensor]]`
                 # (codes, scale) — a plain tuple, NOT a namedtuple, so use [0].
@@ -113,11 +119,10 @@ class CodecTokenizeOperator(Operator):
 
         out_cuts: list[Cut] = []
         for cut in cuts:
-            audio, sr = load_audio_for_cut(cut)
-            audio_resampled = self._resample_if_needed(audio, sr, self._codec_sr)
+            audio, _sr = load_mono(cut, self._codec_sr)
 
             with torch.no_grad():
-                wav = torch.from_numpy(audio_resampled).float().unsqueeze(0).unsqueeze(0)
+                wav = torch.from_numpy(audio).unsqueeze(0).unsqueeze(0)
                 x = self._model.preprocess(wav, self._codec_sr)
                 z, codes, latents, _, _ = self._model.encode(x)
                 tokens: list[list[int]] = codes.squeeze(0).tolist()
@@ -129,24 +134,6 @@ class CodecTokenizeOperator(Operator):
             custom["codec_n_codebooks"] = len(tokens)
             out_cuts.append(cut.model_copy(update={"custom": custom}))
         return CutSet(out_cuts)
-
-    @staticmethod
-    def _resample_if_needed(audio: np.ndarray, orig_sr: int, target_sr: int) -> Any:  # type: ignore[type-arg]
-        if orig_sr == target_sr:
-            return audio
-        try:
-            import torch
-            import torchaudio
-
-            tensor = torch.from_numpy(audio).unsqueeze(0)
-            resampler = torchaudio.transforms.Resample(orig_freq=orig_sr, new_freq=target_sr)
-            resampled: Any = resampler(tensor).squeeze(0).numpy()
-            return resampled
-        except ImportError:
-            from scipy.signal import resample as scipy_resample
-
-            new_len = int(len(audio) * target_sr / orig_sr)
-            return np.asarray(scipy_resample(audio, new_len), dtype=np.float32)
 
     def teardown(self) -> None:
         self._model = None

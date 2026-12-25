@@ -80,11 +80,11 @@ def ingest_command(
         msg = exc.args[0] if exc.args else str(exc)
         rprint(f"[red]error:[/red] {msg}")
         raise typer.Exit(code=1) from exc
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, ValueError) as exc:
         # Covers all three sources: manifest (missing --path file), dir
-        # (missing root), and recipe (missing subset dir / archive).
-        # All sources raise self-descriptive FileNotFoundError messages,
-        # so we just surface them with the standard error prefix.
+        # (missing root), and recipe (missing or unknown subset, incomplete
+        # download). All of them raise self-descriptive messages, so we just
+        # surface them with the standard error prefix.
         rprint(f"[red]error:[/red] {exc}")
         raise typer.Exit(code=1) from exc
 

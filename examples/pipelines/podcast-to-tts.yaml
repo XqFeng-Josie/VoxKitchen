@@ -1,0 +1,79 @@
+# Podcast to TTS Pipeline
+# Turn recordings with several speakers, such as podcasts, interviews or
+# meetings, into transcribed single-speaker clips for TTS training.
+#
+# Flow: speaker diarization → single-speaker clips (2-15 s) → write each clip as
+#       24kHz mono WAV → quality filter → ASR → pack
+#
+# Transcription comes last on purpose: every clip is transcribed on its own, so
+# no text belongs partly to another speaker or to audio that was cut off.
+#
+# Usage:
+#   1. Put your audio files in ./data/
+#   2. Accept the terms of pyannote/speaker-diarization-3.1 and
+#      pyannote/segmentation-3.0 on Hugging Face, and set HF_TOKEN in .env
+#   3. vkit docker run --tag latest examples/pipelines/podcast-to-tts.yaml --dry-run
+#   4. vkit docker run --tag latest examples/pipelines/podcast-to-tts.yaml
+#   5. Results in work/podcast-to-tts-<run id>/07_pack/manifest.jsonl
+#
+# The speaker field is "<file>__SPEAKER_00" and so on: speakers are told apart
+# within one file, not recognized across files.
+
+version: "0.1"
+name: podcast-to-tts
+description: "Podcasts and meetings → transcribed single-speaker clips for TTS"
+work_dir: ./work/${name}-${run_id}
+
+ingest:
+  source: dir
+  args:
+    root: ./data
+    recursive: true
+
+stages:
+  # 1. Who speaks when. Set min_speakers/max_speakers if you know the number.
+  - name: diarize
+    op: pyannote_diarize
+    args:
+      model: pyannote/speaker-diarization-3.1
+
+  # 2. One clip per stretch with a single speaker, without crosstalk
+  - name: turns
+    op: speaker_segment
+    args:
+      max_gap: 0.5                   # pauses up to this long stay inside a clip
+      min_duration: 2.0
+      max_duration: 15.0             # longer monologues are split at a pause
+
+  # 3. Write every clip to its own file, straight from the original audio
+  - name: clips
+    op: resample
+    args:
+      target_sr: 24000
+      target_channels: 1
+
+  # 4. Quality metrics and filter
+  - name: snr
+    op: snr_estimate
+
+  - name: clipping
+    op: clipping_detect
+
+  - name: filter
+    op: quality_score_filter
+    args:
+      conditions:
+        - "metrics.snr > 15"
+        - "metrics.clipping_ratio < 0.01"
+
+  # 5. Transcribe
+  - name: asr
+    op: faster_whisper_asr
+    args:
+      model: large-v3
+      compute_type: float16          # int8 is used automatically on CPU
+
+  # 6. Pack results. To get the input files of F5-TTS, GPT-SoVITS, Qwen3-TTS and
+  #    others, add: { name: finetune, op: pack_finetune, args: { target: f5-tts } }
+  - name: pack
+    op: pack_jsonl

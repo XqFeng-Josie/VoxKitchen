@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -103,12 +104,31 @@ def test_inspect_run_shows_ok_status(tmp_path: Path) -> None:
 def test_inspect_errors_no_errors(tmp_path: Path) -> None:
     """inspect errors prints 'No errors found' when no _errors.jsonl files exist."""
     work_dir = tmp_path / "work"
-    work_dir.mkdir()
+    (work_dir / "00_vad").mkdir(parents=True)
 
     runner = CliRunner()
     result = runner.invoke(app, ["inspect", "errors", str(work_dir)])
     assert result.exit_code == 0, result.output
     assert "No errors" in result.output
+
+
+def test_inspect_errors_finds_the_latest_run(tmp_path: Path) -> None:
+    """Regression: for work/, one level above the runs, it said "No errors found"."""
+    for age, name in enumerate(["p-run-2", "p-run-1"]):  # p-run-2 is newer
+        stage = tmp_path / name / "00_vad"
+        stage.mkdir(parents=True)
+        (stage / "_errors.jsonl").write_text(json.dumps({"cut_id": name, "error": "x"}) + "\n")
+        (tmp_path / name / "run.yaml").write_text("")
+        os.utime(tmp_path / name / "run.yaml", (1000 - age, 1000 - age))
+
+    result = CliRunner().invoke(app, ["inspect", "errors", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert "cut=p-run-2" in result.output
+    assert "cut=p-run-1" not in result.output
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert CliRunner().invoke(app, ["inspect", "errors", str(empty)]).exit_code == 1
 
 
 def test_inspect_errors_shows_errors(tmp_path: Path) -> None:

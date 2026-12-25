@@ -74,3 +74,12 @@ def test_libritts_r_download_urls_point_at_slr141() -> None:
     urls = [u for urls in recipe.download_urls.values() for u in urls]
     assert all("openslr.org/resources/141/" in u for u in urls), urls
     assert all("/60/" not in u for u in urls), urls
+
+
+def test_libritts_r_download_includes_speakers_tsv(tmp_path: Path, monkeypatch) -> None:
+    """The audio archives do not contain speakers.tsv; it is in doc.tar.gz."""
+    recipe = get_recipe("libritts_r")
+    fetched: list[str] = []
+    monkeypatch.setattr(recipe, "_fetch", lambda url, *args, **kwargs: fetched.append(url))
+    recipe.download(tmp_path, ["dev-clean"])
+    assert [url.rsplit("/", 1)[-1] for url in fetched] == ["dev_clean.tar.gz", "doc.tar.gz"]

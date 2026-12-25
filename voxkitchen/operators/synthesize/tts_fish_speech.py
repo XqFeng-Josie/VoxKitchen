@@ -15,11 +15,11 @@ import numpy as np
 
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
+from voxkitchen.operators.synthesize._common import TTS_CLEARS, synthesized_cut
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
-from voxkitchen.schema.provenance import Provenance
 from voxkitchen.utils.audio import recording_from_file, save_audio
-from voxkitchen.utils.time import now_utc
+from voxkitchen.utils.text import cut_text
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +52,7 @@ class TtsFishSpeechOperator(Operator):
     required_extras = ["tts-fish-speech"]
     reads: ClassVar[list[str]] = ["supervisions.text"]
     writes: ClassVar[list[str]] = ["audio"]
+    clears: ClassVar[list[str]] = TTS_CLEARS
 
     _inference: Any
     _llama_queue: queue.Queue[Any] | None
@@ -128,7 +129,7 @@ class TtsFishSpeechOperator(Operator):
 
         out_cuts: list[Cut] = []
         for cut in cuts:
-            text = self._extract_text(cut)
+            text = cut_text(cut)
             if text is None:
                 logger.warning("cut %s has no text, skipping", cut.id)
                 continue
@@ -143,25 +144,7 @@ class TtsFishSpeechOperator(Operator):
             save_audio(out_path, audio, self._sample_rate)
             new_rec = recording_from_file(out_path, recording_id=f"{cut.id}_fish_speech")
 
-            out_cuts.append(
-                Cut(
-                    id=f"{cut.id}__fish_speech",
-                    recording_id=new_rec.id,
-                    start=0.0,
-                    duration=new_rec.duration,
-                    recording=new_rec,
-                    supervisions=cut.supervisions,
-                    metrics=cut.metrics,
-                    custom=dict(cut.custom) if cut.custom else {},
-                    provenance=Provenance(
-                        source_cut_id=cut.id,
-                        generated_by="tts_fish_speech",
-                        stage_name=self.ctx.stage_name,
-                        created_at=now_utc(),
-                        pipeline_run_id=self.ctx.pipeline_run_id,
-                    ),
-                )
-            )
+            out_cuts.append(synthesized_cut(self, cut, text, new_rec, suffix="fish_speech"))
         return CutSet(out_cuts)
 
     def _infer(self, text: str) -> np.ndarray[Any, Any]:
@@ -215,13 +198,6 @@ class TtsFishSpeechOperator(Operator):
         if final_audio is None:
             raise RuntimeError("Fish-Speech inference produced no final audio frame")
         return final_audio
-
-    @staticmethod
-    def _extract_text(cut: Cut) -> str | None:
-        for sup in cut.supervisions:
-            if sup.text:
-                return sup.text
-        return None
 
     def teardown(self) -> None:
         if self._llama_queue is not None:

@@ -28,4 +28,4 @@ stages:
       target_lufs: -23.0     # EBU R 128 broadcast standard
 
   - name: pack
-    op: pack_kaldi            # output: wav.scp, text, utt2spk, spk2utt
+    op: pack_kaldi            # output: wav.scp, segments, text, utt2spk, spk2utt

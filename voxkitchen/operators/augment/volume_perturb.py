@@ -13,11 +13,17 @@ from typing import ClassVar
 import numpy as np
 
 from voxkitchen.operators.base import Operator, OperatorConfig
+from voxkitchen.operators.custom_fields import ALTERED_AUDIO_CLEARS, altered_audio_custom
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.provenance import Provenance
-from voxkitchen.utils.audio import load_audio_for_cut, recording_from_file, save_audio
+from voxkitchen.utils.audio import (
+    load_audio_for_cut,
+    rebase_supervisions,
+    recording_from_file,
+    save_audio,
+)
 from voxkitchen.utils.time import now_utc
 
 
@@ -36,7 +42,12 @@ class VolumePerturbOperator(Operator):
     produces_audio = True
     reads_audio_bytes = True
     reads: ClassVar[list[str]] = ["audio"]
-    writes: ClassVar[list[str]] = ["custom.volume_gain_db"]
+    writes: ClassVar[list[str]] = [
+        "custom.volume_gain_db",
+        "custom.origin_start",
+        "custom.origin_end",
+    ]
+    clears: ClassVar[list[str]] = ALTERED_AUDIO_CLEARS
 
     def process(self, cuts: CutSet) -> CutSet:
         assert isinstance(self.config, VolumePerturbConfig)
@@ -58,9 +69,9 @@ class VolumePerturbOperator(Operator):
             tag = f"vol{gain_db:+.1f}dB".replace(".", "p").replace("+", "pos").replace("-", "neg")
             out_path = derived_dir / f"{cut.id}__{tag}.wav"
             save_audio(out_path, perturbed, sr)
-            new_rec = recording_from_file(out_path, recording_id=f"{cut.recording_id}_{tag}")
+            new_rec = recording_from_file(out_path, recording_id=f"{cut.id}_{tag}")
 
-            custom = dict(cut.custom) if cut.custom else {}
+            custom = altered_audio_custom(cut)
             custom["volume_gain_db"] = gain_db
 
             out_cuts.append(
@@ -70,8 +81,8 @@ class VolumePerturbOperator(Operator):
                     start=0.0,
                     duration=new_rec.duration,
                     recording=new_rec,
-                    supervisions=cut.supervisions,
-                    metrics=cut.metrics,
+                    supervisions=rebase_supervisions(cut, new_rec),
+                    metrics={},
                     provenance=Provenance(
                         source_cut_id=cut.id,
                         generated_by=f"volume_perturb@{gain_db:+.1f}dB",

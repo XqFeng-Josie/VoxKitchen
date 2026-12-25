@@ -6,10 +6,10 @@ operator or model output into a canonical lowercase full name.
 Examples::
 
     normalize_language("zh")       -> "chinese"
-    normalize_language("Zh")       -> "chinese"
     normalize_language("ZH-CN")    -> "chinese"
+    normalize_language("zh-HK")    -> "cantonese"
     normalize_language("Chinese")  -> "chinese"
-    normalize_language("en")       -> "english"
+    normalize_language("en-AU")    -> "english"
     normalize_language(None)       -> None
     normalize_language("unknown")  -> None
 
@@ -19,150 +19,130 @@ always get a clean, intentional value or nothing.
 
 from __future__ import annotations
 
-# Keys are pre-normalized (lowercased, hyphens/underscores/spaces removed).
-# Values are canonical lowercase full language names.
-_ALIASES: dict[str, str] = {
-    # ── Chinese ───────────────────────────────────────────────────────────
-    "zh": "chinese",
-    "zhcn": "chinese",
-    "zhhans": "chinese",
-    "cmn": "chinese",
-    "mandarin": "chinese",
-    "chinese": "chinese",
-    # ── Cantonese ─────────────────────────────────────────────────────────
-    "yue": "cantonese",
-    "zhyue": "cantonese",
-    "zhhant": "cantonese",
-    "zhhk": "cantonese",
-    "zhtw": "cantonese",
-    "cantonese": "cantonese",
-    # ── English ───────────────────────────────────────────────────────────
-    "en": "english",
-    "enus": "english",
-    "engb": "english",
-    "english": "english",
-    # ── Arabic ────────────────────────────────────────────────────────────
-    "ar": "arabic",
-    "arabic": "arabic",
-    # ── German ────────────────────────────────────────────────────────────
-    "de": "german",
-    "german": "german",
-    # ── French ────────────────────────────────────────────────────────────
-    "fr": "french",
-    "french": "french",
-    # ── Spanish ───────────────────────────────────────────────────────────
-    "es": "spanish",
-    "spanish": "spanish",
-    # ── Portuguese ────────────────────────────────────────────────────────
-    "pt": "portuguese",
-    "ptbr": "portuguese",
-    "portuguese": "portuguese",
-    # ── Indonesian ────────────────────────────────────────────────────────
-    "id": "indonesian",
-    "indonesian": "indonesian",
-    # ── Italian ───────────────────────────────────────────────────────────
-    "it": "italian",
-    "italian": "italian",
-    # ── Japanese ──────────────────────────────────────────────────────────
-    "ja": "japanese",
-    "japanese": "japanese",
-    # ── Korean ────────────────────────────────────────────────────────────
-    "ko": "korean",
-    "korean": "korean",
-    # ── Russian ───────────────────────────────────────────────────────────
-    "ru": "russian",
-    "russian": "russian",
-    # ── Thai ──────────────────────────────────────────────────────────────
-    "th": "thai",
-    "thai": "thai",
-    # ── Vietnamese ────────────────────────────────────────────────────────
-    "vi": "vietnamese",
-    "vietnamese": "vietnamese",
-    # ── Turkish ───────────────────────────────────────────────────────────
-    "tr": "turkish",
-    "turkish": "turkish",
-    # ── Hindi ─────────────────────────────────────────────────────────────
-    "hi": "hindi",
-    "hindi": "hindi",
-    # ── Malay ─────────────────────────────────────────────────────────────
-    "ms": "malay",
-    "malay": "malay",
-    # ── Dutch ─────────────────────────────────────────────────────────────
-    "nl": "dutch",
-    "dutch": "dutch",
-    # ── Swedish ───────────────────────────────────────────────────────────
-    "sv": "swedish",
-    "swedish": "swedish",
-    # ── Danish ────────────────────────────────────────────────────────────
-    "da": "danish",
-    "danish": "danish",
-    # ── Finnish ───────────────────────────────────────────────────────────
-    "fi": "finnish",
-    "finnish": "finnish",
-    # ── Polish ────────────────────────────────────────────────────────────
-    "pl": "polish",
-    "polish": "polish",
-    # ── Czech ─────────────────────────────────────────────────────────────
-    "cs": "czech",
-    "czech": "czech",
-    # ── Filipino / Tagalog ────────────────────────────────────────────────
-    "fil": "filipino",
-    "tl": "filipino",
-    "filipino": "filipino",
-    "tagalog": "filipino",
-    # ── Persian / Farsi ───────────────────────────────────────────────────
-    "fa": "persian",
-    "persian": "persian",
-    "farsi": "persian",
-    # ── Greek ─────────────────────────────────────────────────────────────
-    "el": "greek",
-    "greek": "greek",
-    # ── Romanian ──────────────────────────────────────────────────────────
-    "ro": "romanian",
-    "romanian": "romanian",
-    # ── Hungarian ─────────────────────────────────────────────────────────
-    "hu": "hungarian",
-    "hungarian": "hungarian",
-    # ── Macedonian ────────────────────────────────────────────────────────
-    "mk": "macedonian",
-    "macedonian": "macedonian",
-    # ── Ukrainian ─────────────────────────────────────────────────────────
-    "uk": "ukrainian",
-    "ukrainian": "ukrainian",
-    # ── Norwegian ─────────────────────────────────────────────────────────
-    "no": "norwegian",
-    "nb": "norwegian",
-    "nn": "norwegian",
-    "norwegian": "norwegian",
-    # ── Catalan ───────────────────────────────────────────────────────────
-    "ca": "catalan",
-    "catalan": "catalan",
-    # ── Croatian ──────────────────────────────────────────────────────────
-    "hr": "croatian",
-    "croatian": "croatian",
-    # ── Slovak ────────────────────────────────────────────────────────────
-    "sk": "slovak",
-    "slovak": "slovak",
-    # ── Bulgarian ─────────────────────────────────────────────────────────
-    "bg": "bulgarian",
-    "bulgarian": "bulgarian",
-    # ── Serbian ───────────────────────────────────────────────────────────
-    "sr": "serbian",
-    "serbian": "serbian",
-    # ── Hebrew ────────────────────────────────────────────────────────────
-    "he": "hebrew",
-    "iw": "hebrew",
-    "hebrew": "hebrew",
-    # ── Swahili ───────────────────────────────────────────────────────────
-    "sw": "swahili",
-    "swahili": "swahili",
-    # ── Welsh ─────────────────────────────────────────────────────────────
-    "cy": "welsh",
-    "welsh": "welsh",
-    # ── Afrikaans ─────────────────────────────────────────────────────────
-    "af": "afrikaans",
-    "afrikaans": "afrikaans",
+import re
+
+# Canonical name → codes and other names, separated by spaces. Covers every
+# language that Whisper and VoxLingua107 (speechbrain_langid) can detect.
+# Codes are written without hyphens; the canonical name is always accepted.
+_LANGUAGES: dict[str, str] = {
+    # Traditional characters and Taiwan do not mean Cantonese; Hong Kong does.
+    "chinese": "zh zhcn zhtw zhsg zhhans zhhant cmn mandarin",
+    "cantonese": "yue zhyue zhhk zhmo",
+    "abkhazian": "ab",
+    "afrikaans": "af",
+    "albanian": "sq",
+    "amharic": "am",
+    "arabic": "ar",
+    "armenian": "hy",
+    "assamese": "as",
+    "azerbaijani": "az",
+    "bashkir": "ba",
+    "basque": "eu",
+    "belarusian": "be",
+    "bengali": "bn bangla",
+    "bosnian": "bs",
+    "breton": "br",
+    "bulgarian": "bg",
+    "burmese": "my myanmar",
+    "catalan": "ca valencian",
+    "cebuano": "ceb",
+    "croatian": "hr",
+    "czech": "cs",
+    "danish": "da",
+    "dutch": "nl flemish",
+    "english": "en",
+    "esperanto": "eo",
+    "estonian": "et",
+    "faroese": "fo",
+    "filipino": "fil tl tagalog",
+    "finnish": "fi",
+    "french": "fr",
+    "galician": "gl",
+    "georgian": "ka",
+    "german": "de",
+    "greek": "el",
+    "guarani": "gn",
+    "gujarati": "gu",
+    "haitian creole": "ht haitian",
+    "hausa": "ha",
+    "hawaiian": "haw",
+    "hebrew": "he iw",
+    "hindi": "hi",
+    "hungarian": "hu",
+    "icelandic": "is",
+    "indonesian": "id",
+    "interlingua": "ia",
+    "italian": "it",
+    "japanese": "ja",
+    "javanese": "jv jw",
+    "kannada": "kn",
+    "kazakh": "kk",
+    "khmer": "km",
+    "korean": "ko",
+    "lao": "lo",
+    "latin": "la",
+    "latvian": "lv",
+    "lingala": "ln",
+    "lithuanian": "lt",
+    "luxembourgish": "lb letzeburgesch",
+    "macedonian": "mk",
+    "malagasy": "mg",
+    "malay": "ms",
+    "malayalam": "ml",
+    "maltese": "mt",
+    "manx": "gv",
+    "maori": "mi",
+    "marathi": "mr",
+    "mongolian": "mn",
+    "nepali": "ne",
+    "norwegian": "no nb nn nynorsk bokmal",
+    "occitan": "oc",
+    "pashto": "ps pushto",
+    "persian": "fa farsi",
+    "polish": "pl",
+    "portuguese": "pt",
+    "punjabi": "pa panjabi",
+    "romanian": "ro moldavian moldovan",
+    "russian": "ru",
+    "sanskrit": "sa",
+    "scots": "sco",
+    "serbian": "sr",
+    "shona": "sn",
+    "sindhi": "sd",
+    "sinhala": "si sinhalese",
+    "slovak": "sk",
+    "slovenian": "sl",
+    "somali": "so",
+    "spanish": "es castilian",
+    "sundanese": "su",
+    "swahili": "sw",
+    "swedish": "sv",
+    "tajik": "tg",
+    "tamil": "ta",
+    "tatar": "tt",
+    "telugu": "te",
+    "thai": "th",
+    "tibetan": "bo",
+    "turkish": "tr",
+    "turkmen": "tk",
+    "ukrainian": "uk",
+    "urdu": "ur",
+    "uzbek": "uz",
+    "vietnamese": "vi",
+    "waray": "war",
+    "welsh": "cy",
+    "yiddish": "yi",
+    "yoruba": "yo",
 }
+
+_ALIASES: dict[str, str] = {
+    alias: name
+    for name, aliases in _LANGUAGES.items()
+    for alias in (name.replace(" ", ""), *aliases.split())
+}
+
+# "en-AU", "sr_Latn", "es-419": a language code with a script or region.
+_TAG_RE = re.compile(r"([a-z]{2,3})[-_]([a-z]{4}|[a-z]{2}|\d{3})([-_].*)?")
 
 
 def normalize_language(lang: str | None) -> str | None:
@@ -178,5 +158,8 @@ def normalize_language(lang: str | None) -> str | None:
     """
     if not lang:
         return None
-    key = lang.strip().lower().replace("-", "").replace("_", "").replace(" ", "")
-    return _ALIASES.get(key)
+    tag = lang.strip().lower()
+    name = _ALIASES.get(re.sub(r"[-_ ]", "", tag))
+    if name is None and (match := _TAG_RE.fullmatch(tag)):
+        name = _ALIASES.get(match[1])
+    return name

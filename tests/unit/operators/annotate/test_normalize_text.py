@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import pytest
 from voxkitchen.operators.annotate.normalize_text import (
     NormalizeTextConfig,
     NormalizeTextOperator,
@@ -32,6 +33,37 @@ def test_lowercase_english_keeps_word_spaces():
         _normalize("Hello  World", strip_tags=True, collapse_spaces=True, lowercase=True)
         == "hello world"
     )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "привет как дела",  # Russian
+        "안녕하세요 반갑습니다",  # Korean separates words with spaces
+        "καλημέρα κόσμε",  # Greek
+        "مرحبا بالعالم",  # Arabic
+        "नमस्ते दुनिया",  # Hindi
+        "il a été à élu",  # accented letters on both sides of a space
+        "она сказала «да» — потом ушла",
+    ],
+)
+def test_keeps_word_spaces_outside_chinese_and_japanese(text):
+    assert _normalize(text, strip_tags=True, collapse_spaces=True, lowercase=False) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("こ ん に ち は", "こんにちは"),
+        ("カ タ カ ナ ー", "カタカナー"),
+        ("你 好 ， 世 界 。", "你好，世界。"),  # noqa: RUF001
+        ("他 说 “ 你 好 ” …… 再 见", "他说“你好”……再见"),
+        ("𠮷 野 家", "𠮷野家"),  # outside the basic plane
+        ("用 GPU 训 练", "用 GPU 训练"),
+    ],
+)
+def test_removes_spaces_inside_chinese_and_japanese(text, expected):
+    assert _normalize(text, strip_tags=True, collapse_spaces=True, lowercase=False) == expected
 
 
 def test_operator_rewrites_supervision_text(make_run_context):

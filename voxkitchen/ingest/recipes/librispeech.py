@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from voxkitchen.ingest.recipes import register_recipe
-from voxkitchen.ingest.recipes.base import Recipe
-from voxkitchen.schema.cut import Cut
+from voxkitchen.ingest.recipes.base import CutCollector, Recipe, find_files
 from voxkitchen.schema.cutset import CutSet
-from voxkitchen.schema.provenance import Provenance
-from voxkitchen.schema.supervision import Supervision
-from voxkitchen.utils.audio import recording_from_file
 
 if TYPE_CHECKING:
     from voxkitchen.pipeline.context import RunContext
@@ -43,52 +38,25 @@ class LibriSpeechRecipe(Recipe):
 
     def prepare(self, root: Path, subsets: list[str] | None, ctx: RunContext) -> CutSet:
         # openslr tarballs extract to root/LibriSpeech/<subset>/...
-        ls_dir = root / "LibriSpeech"
-        effective_root = ls_dir if ls_dir.is_dir() else root
-        target_subsets = subsets or self._discover_subsets(effective_root)
-        cuts: list[Cut] = []
-        for subset_name in target_subsets:
-            subset_dir = effective_root / subset_name
-            if not subset_dir.is_dir():
-                raise FileNotFoundError(f"subset not found: {subset_dir}")
-            for trans_file in sorted(subset_dir.rglob("*.trans.txt")):
-                chapter_dir = trans_file.parent
-                for utt_id, text in self._parse_transcript(trans_file).items():
-                    audio_path = chapter_dir / f"{utt_id}.flac"
-                    if not audio_path.exists():
-                        continue
-                    rec = recording_from_file(audio_path, recording_id=utt_id)
-                    cuts.append(
-                        Cut(
-                            id=utt_id,
-                            recording_id=rec.id,
-                            start=0.0,
-                            duration=rec.duration,
-                            recording=rec,
-                            supervisions=[
-                                Supervision(
-                                    id=f"{utt_id}__text",
-                                    recording_id=rec.id,
-                                    start=0.0,
-                                    duration=rec.duration,
-                                    text=text,
-                                    speaker=utt_id.split("-")[0],
-                                )
-                            ],
-                            provenance=Provenance(
-                                source_cut_id=None,
-                                generated_by="librispeech_recipe@1",
-                                stage_name=ctx.stage_name,
-                                created_at=datetime.now(timezone.utc),
-                                pipeline_run_id=ctx.pipeline_run_id,
-                            ),
-                            custom={"subset": subset_name},
-                        )
-                    )
-        return CutSet(cuts)
+        corpus = self._corpus_dir(root, "LibriSpeech", subsets=subsets)
+        # No fixed list of names: Mini LibriSpeech has the same layout.
+        found = sorted(
+            p.name for p in corpus.iterdir() if p.is_dir() and any(p.glob("*/*/*.trans.txt"))
+        )
 
-    def _discover_subsets(self, root: Path) -> list[str]:
-        return sorted(p.name for p in root.iterdir() if p.is_dir())
+        cuts = CutCollector(self.name, ctx)
+        for subset_name in self._pick_subsets(subsets, found=found, where=corpus):
+            for trans_file in find_files(corpus / subset_name, "*.trans.txt"):
+                for utt_id, text in self._parse_transcript(trans_file).items():
+                    cuts.add(
+                        utt_id,
+                        trans_file.with_name(f"{utt_id}.flac"),
+                        text=text,
+                        speaker=utt_id.split("-")[0],
+                        language="en",
+                        custom={"subset": subset_name},
+                    )
+        return cuts.finish(corpus)
 
     def _parse_transcript(self, path: Path) -> dict[str, str]:
         result: dict[str, str] = {}
@@ -96,7 +64,7 @@ class LibriSpeechRecipe(Recipe):
             line = line.strip()
             if not line:
                 continue
-            utt_id, text = line.split(" ", 1)
+            utt_id, _, text = line.partition(" ")
             result[utt_id] = text
         return result
 

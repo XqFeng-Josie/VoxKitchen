@@ -13,12 +13,16 @@ from typing import ClassVar
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cutset import CutSet
+from voxkitchen.utils.text import CJK_CHARS
 
 _TAG_RE = re.compile(r"<\|[^|>]*\|>")
 _WS_RE = re.compile(r"\s+")
-# A space flanked on both sides by non-ASCII (CJK) characters — e.g. Paraformer's
-# inter-character spacing. Spaces at CJK<->ASCII or ASCII<->ASCII boundaries stay.
-_CJK_SPACE_RE = re.compile(r"(?<=[^\x00-\x7f]) (?=[^\x00-\x7f])")
+# A run of Chinese/Japanese characters separated by single spaces, e.g.
+# Paraformer's inter-character spacing. Dashes, quotes and ellipses belong to a
+# run too, but other languages use them as well, so they do not make one.
+_CJK_RE = re.compile(f"[{CJK_CHARS}]")
+_CJK_OR_PUNCT = f"[{CJK_CHARS}\u00b7\u2014\u2018\u2019\u201c\u201d\u2026]"
+_CJK_RUN_RE = re.compile(f"{_CJK_OR_PUNCT}(?: ?{_CJK_OR_PUNCT})+")
 
 
 class NormalizeTextConfig(OperatorConfig):
@@ -27,13 +31,16 @@ class NormalizeTextConfig(OperatorConfig):
     lowercase: bool = False
 
 
+def _drop_cjk_spaces(run: re.Match[str]) -> str:
+    return run[0].replace(" ", "") if _CJK_RE.search(run[0]) else run[0]
+
+
 def _normalize(text: str, *, strip_tags: bool, collapse_spaces: bool, lowercase: bool) -> str:
     if strip_tags:
         text = _TAG_RE.sub("", text)
     if collapse_spaces:
         text = _WS_RE.sub(" ", text).strip()
-        # drop spaces that sit between two non-ASCII (CJK) characters
-        text = _CJK_SPACE_RE.sub("", text)
+        text = _CJK_RUN_RE.sub(_drop_cjk_spaces, text)
     if lowercase:
         text = text.lower()
     return text
@@ -41,7 +48,11 @@ def _normalize(text: str, *, strip_tags: bool, collapse_spaces: bool, lowercase:
 
 @register_operator
 class NormalizeTextOperator(Operator):
-    """Normalize ``supervisions[].text`` in place: strip tags, collapse spaces."""
+    """Normalize ``supervisions[].text`` in place: strip tags, collapse spaces.
+
+    Spaces between Chinese or Japanese characters are removed. Every other
+    language, Korean included, keeps one space between words.
+    """
 
     name = "normalize_text"
     config_cls = NormalizeTextConfig

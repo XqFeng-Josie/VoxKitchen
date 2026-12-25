@@ -10,7 +10,7 @@ The on-disk layout is identical to LibriTTS — same ``<subset>/<spk>/<chapter>`
 hierarchy, same ``.normalized.txt`` / ``.original.txt`` files, same
 ``speakers.tsv`` — except the top-level directory is ``LibriTTS_R/``. This
 recipe therefore reuses every parsing rule from :class:`LibriTTSRecipe`
-unchanged and overrides only the download targets and the top-dir hook.
+unchanged and overrides only the download and the top-dir hook.
 
 Subset compressed sizes (HEAD-probed 2026-05, OpenSLR resource 141)::
 
@@ -22,6 +22,8 @@ Subset compressed sizes (HEAD-probed 2026-05, OpenSLR resource 141)::
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from voxkitchen.ingest.recipes import register_recipe
 from voxkitchen.ingest.recipes.libritts import LibriTTSRecipe
 
@@ -31,7 +33,6 @@ class LibriTTSRRecipe(LibriTTSRecipe):
 
     name = "libritts_r"
     _top_dir = "LibriTTS_R"
-    _provenance_tag = "libritts_r_recipe@1"
 
     # OpenSLR resource 141. Subset *names* match LibriTTS (``train-clean-100``,
     # etc.) but the tarballs use underscores in their filenames (``train_clean_100.tar.gz``).
@@ -54,6 +55,15 @@ class LibriTTSRRecipe(LibriTTSRecipe):
         "train-clean-360": 28_953_983_271,
         "train-other-500": 46_843_185_428,
     }
+
+    def download(self, root: Path, subsets: list[str] | None) -> None:
+        """Download the audio plus the corpus documents.
+
+        ``speakers.tsv``, the source of the gender labels, is not part of the
+        audio archives: LibriTTS-R ships it in ``doc.tar.gz`` (311 KB).
+        """
+        super().download(root, subsets)
+        self._fetch("https://www.openslr.org/resources/141/doc.tar.gz", root, "doc")
 
 
 register_recipe(LibriTTSRRecipe())

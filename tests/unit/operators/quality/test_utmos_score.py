@@ -94,3 +94,18 @@ def test_utmos_score_preserves_other_metrics(mono_wav_16k: Path) -> None:
     assert len(result) == 1
     assert result[0].metrics["existing"] == 1.0
     assert "utmos" in result[0].metrics
+
+
+def test_hub_import_is_not_shadowed_by_the_pypi_package(monkeypatch) -> None:
+    """Regression: dnsmos_score followed by utmos_score in one process failed."""
+    import sys
+    from types import ModuleType
+
+    from voxkitchen.operators.quality.utmos_score import _without_pypi_speechmos
+
+    pypi = ModuleType("speechmos")
+    monkeypatch.setitem(sys.modules, "speechmos", pypi)
+    with _without_pypi_speechmos():
+        assert "speechmos" not in sys.modules
+        sys.modules["speechmos"] = ModuleType("speechmos")  # the hub repo's own package
+    assert sys.modules["speechmos"] is pypi

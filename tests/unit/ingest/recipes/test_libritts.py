@@ -97,3 +97,34 @@ def test_libritts_missing_subset_raises(mock_libritts: Path, make_run_context) -
         recipe.prepare(
             mock_libritts, ["train-other-500"], make_run_context("ingest", stage_index=0)
         )
+
+
+def test_libritts_ignores_macos_companion_files(mock_libritts: Path, make_run_context) -> None:
+    """LibriTTS-R ships files such as ``._84_121550_000007_000000.wav``."""
+    chapter = mock_libritts / "LibriTTS" / "train-clean-100" / "1089" / "134686"
+    for suffix in ("wav", "normalized.txt"):
+        (chapter / f"._1089_134686_000001_000000.{suffix}").write_bytes(b"\x00\x05\x16\x07\xb0")
+    cutset = get_recipe("libritts").prepare(
+        mock_libritts, None, make_run_context("ingest", stage_index=0)
+    )
+    assert len(cutset) == 2
+
+
+def test_libritts_audio_without_transcript_is_reported(
+    mock_libritts: Path, make_run_context, caplog
+) -> None:
+    chapter = mock_libritts / "LibriTTS" / "train-clean-100" / "2289" / "200000"
+    (chapter / "2289_200000_000001_000000.original.txt").unlink()
+    cutset = get_recipe("libritts").prepare(
+        mock_libritts, None, make_run_context("ingest", stage_index=0)
+    )
+    assert len(cutset) == 1
+    assert "no transcript: 1" in caplog.text
+
+
+def test_libritts_missing_speakers_tsv_is_reported(
+    mock_libritts: Path, make_run_context, caplog
+) -> None:
+    (mock_libritts / "LibriTTS" / "speakers.tsv").unlink()
+    get_recipe("libritts").prepare(mock_libritts, None, make_run_context("ingest", stage_index=0))
+    assert "cuts will have no gender" in caplog.text

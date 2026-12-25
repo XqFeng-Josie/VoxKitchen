@@ -11,11 +11,11 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+from voxkitchen.operators.annotate._common import load_mono
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
-from voxkitchen.utils.audio import load_audio_for_cut
 
 EMOTION_LABELS = [
     "angry",
@@ -28,6 +28,12 @@ EMOTION_LABELS = [
     "surprised",
     "unknown",
 ]
+
+
+def _canonical_label(label: str) -> str:
+    """Map a label of the model, e.g. ``"生气/angry"`` or ``"<unk>"``, to EMOTION_LABELS."""
+    name = label.rsplit("/", 1)[-1].strip().lower()
+    return name if name in EMOTION_LABELS else "unknown"
 
 
 class EmotionRecognizeConfig(OperatorConfig):
@@ -71,7 +77,8 @@ class EmotionRecognizeOperator(Operator):
         assert isinstance(self.config, EmotionRecognizeConfig)
         out_cuts: list[Cut] = []
         for cut in cuts:
-            audio, sr = load_audio_for_cut(cut)
+            # FunASR takes bare samples and assumes 16 kHz
+            audio, _sr = load_mono(cut, 16000)
 
             result = self._model.generate(
                 input=audio,
@@ -84,24 +91,18 @@ class EmotionRecognizeOperator(Operator):
             custom = dict(cut.custom) if cut.custom else {}
             if result and len(result) > 0:
                 entry = result[0]
-                labels = entry.get("labels", [])
-                scores = entry.get("scores", [])
-
-                if labels:
-                    label_idx = labels[0] if isinstance(labels[0], int) else 0
-                    emotion = (
-                        EMOTION_LABELS[label_idx] if label_idx < len(EMOTION_LABELS) else "unknown"
+                # Every label with its score, in the model's order, not best first.
+                scores = {
+                    _canonical_label(label): float(score)
+                    for label, score in zip(
+                        entry.get("labels", []), entry.get("scores", []), strict=True
                     )
-                    custom["emotion"] = emotion
-                    custom["emotion_label_idx"] = label_idx
-
+                }
                 if scores:
-                    score_list = scores[0] if isinstance(scores[0], list) else scores
-                    custom["emotion_scores"] = {
-                        EMOTION_LABELS[i]: round(float(s), 4)
-                        for i, s in enumerate(score_list)
-                        if i < len(EMOTION_LABELS)
-                    }
+                    emotion = max(scores, key=lambda label: scores[label])
+                    custom["emotion"] = emotion
+                    custom["emotion_label_idx"] = EMOTION_LABELS.index(emotion)
+                    custom["emotion_scores"] = {k: round(v, 4) for k, v in scores.items()}
 
             custom["emotion_model"] = self.config.model
             out_cuts.append(cut.model_copy(update={"custom": custom}))

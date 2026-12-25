@@ -17,6 +17,8 @@ from typing import ClassVar
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cutset import CutSet
+from voxkitchen.utils.audio import cut_wav_bytes, spans_whole_file
+from voxkitchen.utils.text import cut_text
 
 
 class PackHuggingFaceConfig(OperatorConfig):
@@ -40,7 +42,7 @@ class PackHuggingFaceOperator(Operator):
     config_cls = PackHuggingFaceConfig
     device = "cpu"
     parallelizable = False
-    produces_audio = True
+    produces_audio = False  # the cuts keep pointing at their existing audio
     reads_audio_bytes = True
     required_extras: ClassVar[list[str]] = ["pack"]
     # Text is the only optional field whose absence usually changes the
@@ -55,12 +57,19 @@ class PackHuggingFaceOperator(Operator):
         input_cuts = list(cuts)
         records = []
         for cut in input_cuts:
-            audio_path = cut.recording.sources[0].source if cut.recording else None
+            audio: dict[str, object] | None = None
+            if cut.recording is not None:
+                audio = (
+                    {"path": cut.recording.sources[0].source, "bytes": None}
+                    if spans_whole_file(cut)
+                    # A segment of a longer file: embed only its time range.
+                    else {"path": f"{cut.id}.wav", "bytes": cut_wav_bytes(cut)}
+                )
             records.append(
                 {
                     "id": cut.id,
-                    "audio": audio_path,
-                    "text": next((s.text for s in cut.supervisions if s.text), None),
+                    "audio": audio,
+                    "text": cut_text(cut),
                     "speaker": next((s.speaker for s in cut.supervisions if s.speaker), None),
                     "language": next((s.language for s in cut.supervisions if s.language), None),
                     "duration": cut.duration,

@@ -7,6 +7,7 @@ from pathlib import Path
 import typer
 from rich import print as rprint
 
+from voxkitchen import __version__
 from voxkitchen.cli.datasets_cmd import datasets_app
 from voxkitchen.cli.docker_cmd import docker_app
 from voxkitchen.cli.doctor import doctor_app
@@ -22,6 +23,22 @@ app = typer.Typer(
     add_completion=False,
 )
 
+
+def _print_version(value: bool) -> None:
+    if value:
+        typer.echo(f"voxkitchen {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _main(
+    version: bool = typer.Option(
+        False, "--version", callback=_print_version, is_eager=True, help="Show the version."
+    ),
+) -> None:
+    """VoxKitchen — declarative speech data processing toolkit."""
+
+
 app.add_typer(inspect_app, name="inspect")
 app.add_typer(operators_app, name="operators")
 app.add_typer(recipes_app, name="recipes")
@@ -29,6 +46,15 @@ app.add_typer(datasets_app, name="datasets")
 app.add_typer(doctor_app, name="doctor")
 app.add_typer(docker_app, name="docker")
 app.add_typer(schema_app, name="schema")
+
+
+@app.command(help="Run a small end-to-end pipeline on bundled audio. No Docker or GPU needed.")
+def demo(
+    path: Path = typer.Argument(Path("voxkitchen-demo"), help="Directory to create."),
+) -> None:
+    from voxkitchen.cli.demo_cmd import demo_command
+
+    demo_command(path)
 
 
 @app.command(help="Scaffold a new pipeline project directory.")
@@ -139,8 +165,8 @@ def show(
 
 @app.command(
     help=(
-        "Execute a pipeline in the current environment. "
-        "Container entrypoint; host users should prefer `vkit docker run`."
+        "Execute a pipeline in the current Python environment. "
+        "Use `vkit docker run` for operators whose dependencies are not installed here."
     )
 )
 def run(
@@ -148,8 +174,13 @@ def run(
     num_gpus: int | None = typer.Option(None, "--num-gpus", help="Override num_gpus."),
     num_workers: int | None = typer.Option(None, "--num-workers", help="Override num_cpu_workers."),
     work_dir: str | None = typer.Option(None, "--work-dir", help="Override work_dir."),
+    resume: bool = typer.Option(
+        False, "--resume", help="Continue this pipeline's most recent run instead of a new one."
+    ),
     resume_from: str | None = typer.Option(
-        None, "--resume-from", help="Stage name to resume from."
+        None,
+        "--resume-from",
+        help="Re-run this stage and everything after it, in the most recent run.",
     ),
     stop_at: str | None = typer.Option(None, "--stop-at", help="Stop after this stage."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Validate only, do not execute."),
@@ -172,6 +203,7 @@ def run(
         dry_run=dry_run,
         keep_intermediates=keep_intermediates,
         no_preflight=no_preflight,
+        resume=resume,
     )
 
 

@@ -1,10 +1,12 @@
 """Pack JSONL operator: write a flat, human-readable JSONL manifest.
 
 Each line is a JSON object with fields:
-  id, origin_id, start, end, duration, sample_rate,
-  text, gender, speaker, language   — first non-None across supervisions
+  id, audio_filepath, offset, duration        — NeMo-compatible audio reference
+  origin_id, start, end                       — position in the original recording
+  sample_rate, text, gender, speaker, language   — first non-None across supervisions
   supervisions                       — JSON array of all supervisions
   <metric>                           — one field per cut.metrics entry
+  channels                           — channels of the file, only if not all are used
 
 ``text`` / ``language`` / ``speaker`` are the first non-None values across all
 supervisions (backward-compatible shortcut for single-ASR pipelines).
@@ -23,6 +25,8 @@ from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
+from voxkitchen.utils.audio import origin_span, selected_channels
+from voxkitchen.utils.text import cut_text
 
 
 class PackJsonlConfig(OperatorConfig):
@@ -47,17 +51,11 @@ def _derive_origin_id(cut: Cut) -> str:
     return base or cut.id
 
 
-def _make_id(cut: Cut) -> str:
-    """Use the audio filename (without extension) as id.
-
-    This ensures the JSONL id matches the file on disk exactly.
-    Falls back to the cut id if no recording is available.
-    """
+def _audio_filepath(cut: Cut) -> str:
+    """Path of the audio this cut points at; read ``duration`` s from ``offset``."""
     if cut.recording and cut.recording.sources:
-        from pathlib import PurePosixPath
-
-        return PurePosixPath(cut.recording.sources[0].source).stem
-    return cut.id
+        return cut.recording.sources[0].source
+    return ""
 
 
 _GENDER_MAP = {"m": "male", "f": "female", "o": "unknown"}
@@ -65,22 +63,22 @@ _GENDER_MAP = {"m": "male", "f": "female", "o": "unknown"}
 
 def _flatten_cut(cut: Cut) -> dict[str, object]:
     """Extract a flat dict from a Cut for JSONL output."""
-    text = next((s.text for s in cut.supervisions if s.text), "")
+    text = cut_text(cut) or ""
     raw_gender = next((s.gender for s in cut.supervisions if s.gender), "")
     gender = _GENDER_MAP.get(raw_gender, raw_gender or "unknown")
     speaker = next((s.speaker for s in cut.supervisions if s.speaker), "")
     language = next((s.language for s in cut.supervisions if s.language), "")
     sample_rate = cut.recording.sampling_rate if cut.recording else 0
 
-    custom = cut.custom or {}
-    origin_start = custom.get("origin_start", round(cut.start, 3))
-    origin_end = custom.get("origin_end", round(cut.start + cut.duration, 3))
+    origin_start, origin_end = origin_span(cut)
 
     row: dict[str, object] = {
-        "id": _make_id(cut),
+        "id": cut.id,
+        "audio_filepath": _audio_filepath(cut),
+        "offset": round(cut.start, 3),
         "origin_id": _derive_origin_id(cut),
-        "start": origin_start,
-        "end": origin_end,
+        "start": round(origin_start, 3),
+        "end": round(origin_end, 3),
         "duration": round(cut.duration, 3),
         "sample_rate": sample_rate,
         "text": text,
@@ -99,6 +97,9 @@ def _flatten_cut(cut: Cut) -> dict[str, object]:
             for s in cut.supervisions
         ],
     }
+    channels = selected_channels(cut)
+    if channels is not None:
+        row["channels"] = channels
     for k, v in cut.metrics.items():
         row[k] = round(v, 3) if isinstance(v, float) else v
     word_alignments = (cut.custom or {}).get("word_alignments")
@@ -111,11 +112,14 @@ def _flatten_cut(cut: Cut) -> dict[str, object]:
 class PackJsonlOperator(Operator):
     """Write a flat JSONL manifest — one JSON object per line.
 
-    Fields: id, origin_id, start, end, duration, sample_rate,
-    text, snr, gender (male/female/unknown), speaker, language.
+    Fields: id, audio_filepath, offset, duration, origin_id, start, end,
+    sample_rate, text, gender (male/female/unknown), speaker, language,
+    plus one field per metric (snr, pitch_mean, ...).
 
-    ``start``/``end`` are the VAD segment boundaries in the original
-    recording.  ``origin_id`` traces back to the source filename.
+    ``audio_filepath`` + ``offset`` + ``duration`` locate the audio and match
+    the NeMo manifest convention. ``start``/``end`` are the segment
+    boundaries in the original recording, and ``origin_id`` traces back to
+    the source filename.
     """
 
     name = "pack_jsonl"
@@ -124,6 +128,7 @@ class PackJsonlOperator(Operator):
     parallelizable = False
     produces_audio = False
     reads_audio_bytes = False
+    exports_audio_paths = True
     contract_exempt: ClassVar[bool] = True
     # pack_jsonl opportunistically exports text/speaker/language/metrics when
     # present, but audio-only JSONL is a normal output shape. Do not declare

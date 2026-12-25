@@ -12,11 +12,11 @@ from typing import Any, ClassVar
 
 import numpy as np
 
+from voxkitchen.operators.annotate._common import load_mono
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
-from voxkitchen.utils.audio import load_audio_for_cut
 
 
 class MelExtractConfig(OperatorConfig):
@@ -25,13 +25,18 @@ class MelExtractConfig(OperatorConfig):
     n_mels: int = 80
     fmin: float = 0.0
     fmax: float | None = 8000.0
-    ref_db: float = 20.0  # reference dB for log scaling
+    ref_db: float = 20.0  # no effect; kept so that existing pipelines still load
     output_dir: str | None = None  # if None, use stage_dir/mel/
 
 
 @register_operator
 class MelExtractOperator(Operator):
-    """Extract mel spectrogram and save as .npy file per cut."""
+    """Extract mel spectrogram and save as .npy file per cut.
+
+    Values are ``log10`` of the mel power spectrogram (HTK mel scale), with
+    powers below 1e-5 raised to 1e-5. Multi-channel audio is reduced to its
+    first channel.
+    """
 
     name = "mel_extract"
     config_cls = MelExtractConfig
@@ -55,7 +60,7 @@ class MelExtractOperator(Operator):
 
         out_cuts: list[Cut] = []
         for cut in cuts:
-            audio, sr = load_audio_for_cut(cut)
+            audio, sr = load_mono(cut)
             mel = self._compute_mel(audio, sr)
 
             mel_path = mel_dir / f"{cut.id}.npy"
@@ -99,6 +104,7 @@ class MelExtractOperator(Operator):
         except ImportError:
             import librosa
 
+            # Same scale and filters as the torchaudio path above.
             S = librosa.feature.melspectrogram(
                 y=audio,
                 sr=sr,
@@ -107,5 +113,8 @@ class MelExtractOperator(Operator):
                 n_mels=self.config.n_mels,
                 fmin=self.config.fmin,
                 fmax=self.config.fmax,
+                htk=True,
+                norm=None,
+                pad_mode="reflect",
             )
-            return librosa.power_to_db(S, ref=self.config.ref_db).astype(np.float32)
+            return np.log10(np.maximum(S, 1e-5)).astype(np.float32)

@@ -15,15 +15,26 @@ import numpy as np
 
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
+from voxkitchen.operators.synthesize._common import TTS_CLEARS, synthesized_cut
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
-from voxkitchen.schema.provenance import Provenance
 from voxkitchen.utils.audio import recording_from_file, save_audio
-from voxkitchen.utils.time import now_utc
+from voxkitchen.utils.text import cut_text
 
 logger = logging.getLogger(__name__)
 
 KOKORO_SR = 24000
+
+# Kokoro cuts each chunk of text off at 510 phonemes, with only a log message.
+# For English it chooses the chunks to fit. For other languages it relies on
+# ASCII sentence ends, which Chinese, Japanese and Hindi text does not have.
+KOKORO_MAX_PHONEMES = 510
+_SENTENCE_END = r"\u3002\uff01\uff1f\uff1b\u0964"  # fullwidth . ! ? ; and danda
+_CLOSING = r"\u201d\u2019\u300d\u300f\uff09"  # quotes and brackets that follow it
+_SENTENCE_SPLIT = (
+    rf"\n+|(?<=[{_SENTENCE_END}])(?![{_SENTENCE_END}{_CLOSING}])"
+    rf"|(?<=[{_SENTENCE_END}][{_CLOSING}])(?![{_SENTENCE_END}{_CLOSING}])"
+)
 
 
 class TtsKokoroConfig(OperatorConfig):
@@ -44,6 +55,7 @@ class TtsKokoroOperator(Operator):
     required_extras = ["tts-kokoro"]
     reads: ClassVar[list[str]] = ["supervisions.text"]
     writes: ClassVar[list[str]] = ["audio"]
+    clears: ClassVar[list[str]] = TTS_CLEARS
 
     _pipeline: Any
 
@@ -58,17 +70,25 @@ class TtsKokoroOperator(Operator):
         derived_dir = self.ctx.stage_dir / "derived"
         derived_dir.mkdir(parents=True, exist_ok=True)
 
+        is_english = self.config.lang_code in ("a", "b")
+        split = {} if is_english else {"split_pattern": _SENTENCE_SPLIT}
+
         out_cuts: list[Cut] = []
         for cut in cuts:
-            text = self._extract_text(cut)
+            text = cut_text(cut)
             if text is None:
                 logger.warning("cut %s has no text, skipping", cut.id)
                 continue
 
             audio_chunks: list[np.ndarray[Any, Any]] = []
-            for _gs, _ps, audio in self._pipeline(
-                text, voice=self.config.voice, speed=self.config.speed
+            for _gs, phonemes, audio in self._pipeline(
+                text, voice=self.config.voice, speed=self.config.speed, **split
             ):
+                if not is_english and len(phonemes) >= KOKORO_MAX_PHONEMES:
+                    raise RuntimeError(
+                        f"tts_kokoro: a sentence of cut {cut.id} is too long, its end would "
+                        f"not be spoken. Split the text into shorter sentences."
+                    )
                 audio_chunks.append(np.asarray(audio, dtype=np.float32))
 
             if not audio_chunks:
@@ -79,33 +99,8 @@ class TtsKokoroOperator(Operator):
             save_audio(out_path, audio_full, KOKORO_SR)
             new_rec = recording_from_file(out_path, recording_id=f"{cut.id}_kokoro")
 
-            out_cuts.append(
-                Cut(
-                    id=f"{cut.id}__kokoro",
-                    recording_id=new_rec.id,
-                    start=0.0,
-                    duration=new_rec.duration,
-                    recording=new_rec,
-                    supervisions=cut.supervisions,
-                    metrics=cut.metrics,
-                    custom=dict(cut.custom) if cut.custom else {},
-                    provenance=Provenance(
-                        source_cut_id=cut.id,
-                        generated_by="tts_kokoro",
-                        stage_name=self.ctx.stage_name,
-                        created_at=now_utc(),
-                        pipeline_run_id=self.ctx.pipeline_run_id,
-                    ),
-                )
-            )
+            out_cuts.append(synthesized_cut(self, cut, text, new_rec, suffix="kokoro"))
         return CutSet(out_cuts)
-
-    @staticmethod
-    def _extract_text(cut: Cut) -> str | None:
-        for sup in cut.supervisions:
-            if sup.text:
-                return sup.text
-        return None
 
     def teardown(self) -> None:
         self._pipeline = None

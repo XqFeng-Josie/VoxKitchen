@@ -79,3 +79,36 @@ def test_pack_jsonl_returns_all_cuts(mono_wav_16k: Path, tmp_path: Path, make_ru
     result = list(op.process(cs))
 
     assert len(result) == 1
+
+
+def test_pack_jsonl_locates_audio_and_original_position(mono_wav_16k: Path, tmp_path: Path) -> None:
+    from voxkitchen.operators.pack.pack_jsonl import _flatten_cut
+
+    cut = _cut_from_path(mono_wav_16k)
+    # A 0.25 s slice of a file that itself starts 10 s into the source.
+    sliced = cut.model_copy(update={"start": 0.5, "duration": 0.25, "custom": {"origin_start": 10}})
+    row = _flatten_cut(sliced)
+    assert row["audio_filepath"] == str(mono_wav_16k)
+    assert (row["offset"], row["duration"]) == (0.5, 0.25)
+    assert (row["start"], row["end"]) == (10.5, 10.75)
+
+
+def test_pack_jsonl_ids_are_unique_for_segments_of_one_file(mono_wav_16k: Path) -> None:
+    """Regression: every VAD segment got the filename of its parent as id."""
+    from voxkitchen.operators.pack.pack_jsonl import _flatten_cut
+
+    cut = _cut_from_path(mono_wav_16k)
+    segments = [
+        cut.model_copy(update={"id": f"{cut.id}__svad{i}", "start": i * 0.3, "duration": 0.3})
+        for i in range(3)
+    ]
+    assert len({_flatten_cut(s)["id"] for s in segments}) == 3
+
+
+def test_pack_jsonl_ids_are_unique_for_files_of_the_same_name(mono_wav_16k: Path) -> None:
+    """Regression: spk1/001.wav and spk2/001.wav both got the id "001"."""
+    from voxkitchen.operators.pack.pack_jsonl import _flatten_cut
+
+    cut = _cut_from_path(mono_wav_16k)
+    speakers = [cut.model_copy(update={"id": f"spk{i}-001"}) for i in (1, 2)]
+    assert [_flatten_cut(c)["id"] for c in speakers] == ["spk1-001", "spk2-001"]

@@ -1,7 +1,7 @@
 # FLEURS multilingual dataset pipeline.
 #
 # Download first:
-#   vkit docker download --tag slim fleurs --root ./data/fleurs --subsets en_us,zh_cn
+#   vkit docker download --tag slim fleurs --root ./data/fleurs --subsets en_us,cmn_hans_cn
 #
 # Then run:
 #   vkit docker run --tag asr examples/pipelines/fleurs-multilingual.yaml --dry-run
@@ -17,7 +17,7 @@ ingest:
   recipe: fleurs
   args:
     root: ./data/fleurs
-    subsets: [en_us]          # add more: zh_cn, fr_fr, de_de, ...
+    subsets: [en_us]          # add more: cmn_hans_cn, fr_fr, de_de, ...
 
 stages:
   - name: resample

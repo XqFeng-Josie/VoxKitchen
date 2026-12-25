@@ -10,6 +10,7 @@ def create_app(manifest_path: str) -> Any:
     import gradio as gr
 
     from voxkitchen.schema.cutset import CutSet
+    from voxkitchen.utils.text import cut_text
     from voxkitchen.viz.stats import compute_cutset_stats
 
     cuts = CutSet.from_jsonl_gz(Path(manifest_path))
@@ -32,7 +33,7 @@ def create_app(manifest_path: str) -> Any:
     max_dur = min(max_dur, 300.0)  # cap slider range
 
     def _cut_summary(c: Any) -> dict[str, str]:
-        text = next((s.text for s in c.supervisions if s.text), "")
+        text = cut_text(c) or ""
         speaker = next((s.speaker for s in c.supervisions if s.speaker), "")
         language = next((s.language for s in c.supervisions if s.language), "")
         snr = c.metrics.get("snr", "")

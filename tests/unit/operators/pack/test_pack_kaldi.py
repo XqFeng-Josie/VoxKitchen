@@ -99,3 +99,48 @@ def test_pack_kaldi_content(tmp_path: Path) -> None:
 
     # Operator returns cuts unchanged
     assert [c.id for c in result] == ["utt-a", "utt-b"]
+
+
+def _pack(cuts: list[Cut], out: Path, make_run_context, **args: object) -> dict[str, str]:  # type: ignore[no-untyped-def]
+    """Export ``cuts`` and return wav.scp as ``{key: value}``."""
+    op_cls = get_operator("pack_kaldi")
+    config = op_cls.config_cls(output_dir=str(out), **args)
+    op_cls(config, make_run_context("pack")).process(CutSet(cuts))
+    lines = (out / "wav.scp").read_text(encoding="utf-8").splitlines()
+    return dict(line.split(" ", 1) for line in lines)
+
+
+def test_ids_that_differ_only_in_whitespace_stay_apart(tmp_path: Path, make_run_context) -> None:
+    wav_scp = _pack([_cut("a b"), _cut("a_b")], tmp_path, make_run_context)
+    assert wav_scp == {"a_b": "/fake/a b.wav", "a_b-2": "/fake/a_b.wav"}
+    assert (tmp_path / "spk2utt").read_text() == "unknown a_b a_b-2\n"
+
+
+def test_ffmpeg_pipe_prints_wav_that_kaldi_reads(tmp_path: Path, make_run_context) -> None:
+    """Kaldi accepts only 16-bit PCM WAV; the pipe also selects the cut's channel."""
+    import io
+    import subprocess
+
+    import numpy as np
+    import soundfile as sf
+    from voxkitchen.utils.audio import recording_from_file
+
+    path = tmp_path / "it's a call.wav"
+    left, right = np.full(8000, 0.25), np.full(8000, -0.5)
+    sf.write(path, np.stack([left, right], axis=1), 8000, subtype="FLOAT")
+    rec = recording_from_file(path)
+    cuts = [
+        _cut(name).model_copy(update={"recording": rec, "channel": channel})
+        for name, channel in (("left", 0), ("right", 1))
+    ]
+    for args in ({}, {"ffmpeg_pipe": True}):
+        wav_scp = _pack(cuts, tmp_path / "out", make_run_context, **args)
+        segments = dict(
+            line.split()[:2] for line in (tmp_path / "out" / "segments").read_text().splitlines()
+        )
+        for name, level in (("left", 0.25), ("right", -0.5)):
+            command = wav_scp[segments[name]].removesuffix("|")
+            wav = subprocess.run(command, shell=True, capture_output=True, check=True).stdout
+            audio, rate = sf.read(io.BytesIO(wav))
+            assert (audio.shape, rate) == ((8000,), 8000)
+            assert np.allclose(audio, level, atol=1e-3)

@@ -35,6 +35,8 @@ from typing import Any, ClassVar
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cutset import CutSet
+from voxkitchen.utils.audio import selected_channels
+from voxkitchen.utils.text import cut_text
 
 
 class PackParquetConfig(OperatorConfig):
@@ -53,6 +55,7 @@ class PackParquetOperator(Operator):
     parallelizable = False
     produces_audio = False
     reads_audio_bytes = False
+    exports_audio_paths = True
     required_extras: ClassVar[list[str]] = ["pack"]
     optional_reads: ClassVar[list[str]] = ["supervisions.text"]
 
@@ -67,7 +70,7 @@ class PackParquetOperator(Operator):
             # ------------------------------------------------------------------
             # Backward-compat flat supervision columns (first non-None wins)
             # ------------------------------------------------------------------
-            text = next((s.text for s in cut.supervisions if s.text), None)
+            text = cut_text(cut)
             speaker = next((s.speaker for s in cut.supervisions if s.speaker), None)
             language = next((s.language for s in cut.supervisions if s.language), None)
 
@@ -95,6 +98,7 @@ class PackParquetOperator(Operator):
                     "id": cut.id,
                     "recording_id": cut.recording_id,
                     "audio_path": (cut.recording.sources[0].source if cut.recording else None),
+                    "channels": selected_channels(cut),  # None: all of them
                     "start": cut.start,
                     "duration": cut.duration,
                     "text": text,
@@ -106,7 +110,10 @@ class PackParquetOperator(Operator):
                 }
             )
 
-        table = pa.Table.from_pylist(rows)
+        # from_pylist takes the columns from the first row only, but metrics such as
+        # CER exist only for some cuts.
+        columns = {name: None for row in rows for name in row}
+        table = pa.Table.from_pylist([{**columns, **row} for row in rows])
         out_dir = Path(self.config.output_dir or str(self.ctx.stage_dir / "parquet_output"))
         out_dir.mkdir(parents=True, exist_ok=True)
         pq.write_table(table, out_dir / "metadata.parquet")

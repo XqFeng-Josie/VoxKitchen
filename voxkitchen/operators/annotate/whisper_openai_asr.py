@@ -84,6 +84,8 @@ class WhisperOpenaiAsrOperator(Operator):
             new_sups: list[Supervision] = []
             detected_lang = normalize_language(result.get("language") or self.config.language)
             for seg in result.get("segments", []):
+                if not seg["text"].strip():
+                    continue  # whisper blanks zero-length segments but keeps them
                 new_sups.append(
                     Supervision(
                         id=f"{cut.id}__{self.ctx.stage_name}_{len(new_sups)}",

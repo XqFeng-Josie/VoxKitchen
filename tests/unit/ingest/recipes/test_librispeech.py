@@ -38,6 +38,7 @@ def test_librispeech_cuts_have_speaker(
     )
     for cut in cutset:
         assert cut.supervisions[0].speaker == "1089"
+        assert cut.supervisions[0].language == "en"
 
 
 def test_librispeech_subset_filter(
@@ -46,3 +47,31 @@ def test_librispeech_subset_filter(
     recipe = get_recipe("librispeech")
     with pytest.raises(FileNotFoundError):
         recipe.prepare(mock_librispeech, ["nonexistent"], make_run_context("ingest", stage_index=0))
+
+
+def test_librispeech_discovery_takes_only_subsets(mock_librispeech: Path, make_run_context) -> None:
+    """Other directories next to the subsets are not subsets."""
+    (mock_librispeech / "original-mp3" / "mp3" / "1089").mkdir(parents=True)
+    ctx = make_run_context("ingest", stage_index=0)
+    cutset = get_recipe("librispeech").prepare(mock_librispeech, None, ctx)
+    assert {c.custom["subset"] for c in cutset} == {"train-clean-100"}
+
+
+def test_librispeech_wrong_root_raises(mock_librispeech: Path, make_run_context) -> None:
+    """A root inside a subset must not silently give an empty CutSet."""
+    ctx = make_run_context("ingest", stage_index=0)
+    with pytest.raises(FileNotFoundError, match="no subset found"):
+        get_recipe("librispeech").prepare(
+            mock_librispeech / "train-clean-100" / "1089" / "134686", None, ctx
+        )
+
+
+def test_librispeech_missing_audio_is_reported(
+    mock_librispeech: Path, make_run_context, caplog
+) -> None:
+    chapter = mock_librispeech / "train-clean-100" / "1089" / "134686"
+    (chapter / "1089-134686-0001.flac").unlink()
+    ctx = make_run_context("ingest", stage_index=0)
+    cutset = get_recipe("librispeech").prepare(mock_librispeech, None, ctx)
+    assert [c.id for c in cutset] == ["1089-134686-0002"]
+    assert "audio file missing: 1" in caplog.text

@@ -1,14 +1,15 @@
-"""WhisperxAsr operator: word-aligned ASR via whisperx, with faster-whisper fallback."""
+"""WhisperxAsr operator: batched ASR via whisperx, with faster-whisper fallback."""
 
 from __future__ import annotations
 
 from typing import ClassVar
 
+from voxkitchen.operators.annotate._common import load_mono
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.supervision import Supervision
-from voxkitchen.utils.audio import load_audio_for_cut
+from voxkitchen.utils.gpu import cuda_available
 from voxkitchen.utils.language import normalize_language
 
 
@@ -21,10 +22,10 @@ class WhisperxAsrConfig(OperatorConfig):
 
 @register_operator
 class WhisperxAsrOperator(Operator):
-    """Transcribe audio with word-level alignment using whisperx.
+    """Transcribe audio using whisperx, one Supervision per segment.
 
-    If whisperx is not installed, falls back to faster-whisper at segment level
-    (no word alignment). Both paths are packaged in the ASR Docker runtime.
+    Falls back to faster-whisper if whisperx is not installed. Neither path
+    writes word times; add a ``forced_align`` stage for those.
     """
 
     name = "whisperx_asr"
@@ -37,10 +38,8 @@ class WhisperxAsrOperator(Operator):
     writes: ClassVar[list[str]] = ["supervisions.text", "supervisions.language"]
 
     def setup(self) -> None:
-        import torch
-
         assert isinstance(self.config, WhisperxAsrConfig)
-        self._device = "cuda" if torch.cuda.is_available() else "cpu"
+        self._device = "cuda" if cuda_available() else "cpu"
         try:
             import whisperx
 
@@ -68,9 +67,8 @@ class WhisperxAsrOperator(Operator):
         assert isinstance(self.config, WhisperxAsrConfig)
         out = []
         for cut in cuts:
-            audio, _sr = load_audio_for_cut(cut)
-            if audio.ndim == 2:
-                audio = audio[:, 0]
+            # both backends take bare samples and assume 16 kHz
+            audio, _sr = load_mono(cut, 16000)
 
             new_sups: list[Supervision] = []
             if self._has_whisperx:

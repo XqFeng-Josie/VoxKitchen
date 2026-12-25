@@ -86,3 +86,24 @@ def test_webrtc_vad_produces_child_cuts_with_provenance(mono_wav_16k: Path) -> N
         assert child.supervisions == []
         assert child.start >= 0.0
         assert child.duration > 0.0
+
+
+@pytest.mark.parametrize(("min_silence_ms", "expected_regions"), [(0, 2), (100, 1)])
+def test_webrtc_vad_joins_regions_across_short_pauses(
+    mono_wav_16k: Path, min_silence_ms: int, expected_regions: int
+) -> None:
+    from voxkitchen.operators.segment.webrtc_vad import WebrtcVadConfig, WebrtcVadOperator
+
+    flags = iter([True] * 5 + [False] * 2 + [True] * 5)  # a 60 ms pause
+
+    class _ScriptedVad:
+        def Vad(self, _aggressiveness: int) -> _ScriptedVad:
+            return self
+
+        def is_speech(self, _frame: bytes, _sr: int) -> bool:
+            return next(flags, False)
+
+    config = WebrtcVadConfig(min_silence_duration_ms=min_silence_ms, min_speech_duration_ms=30)
+    op = WebrtcVadOperator(config, ctx=object())  # type: ignore[arg-type]
+    op._webrtcvad = _ScriptedVad()
+    assert len(op._segment_cut(_make_cut(mono_wav_16k))) == expected_regions

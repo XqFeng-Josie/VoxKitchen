@@ -14,11 +14,11 @@ from typing import Any, ClassVar
 
 import numpy as np
 
+from voxkitchen.operators.annotate._common import load_mono
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
-from voxkitchen.utils.audio import load_audio_for_cut
 
 
 class SpeakerEmbedConfig(OperatorConfig):
@@ -103,11 +103,9 @@ class SpeakerEmbedOperator(Operator):
 
         out_cuts: list[Cut] = []
         for cut in cuts:
-            audio, sr = load_audio_for_cut(cut)
-            # WeSpeaker expects a torch tensor, not numpy array
-            pcm = (
-                torch.from_numpy(audio).unsqueeze(0) if audio.ndim == 1 else torch.from_numpy(audio)
-            )
+            audio, sr = load_mono(cut)
+            # WeSpeaker expects a [channel, samples] tensor and resamples itself
+            pcm = torch.from_numpy(audio).unsqueeze(0)
             embedding = self._model.extract_embedding_from_pcm(pcm, sample_rate=sr)
             if hasattr(embedding, "numpy"):
                 embedding = embedding.numpy()
@@ -127,7 +125,8 @@ class SpeakerEmbedOperator(Operator):
 
         out_cuts: list[Cut] = []
         for cut in cuts:
-            audio, sr = load_audio_for_cut(cut)
+            # encode_batch takes [batch, samples] and assumes 16 kHz
+            audio, _sr = load_mono(cut, 16000)
             waveform = torch.from_numpy(audio).unsqueeze(0)
             embedding = self._model.encode_batch(waveform).squeeze().detach().cpu().numpy()
             emb_list = embedding.flatten().tolist()
@@ -135,7 +134,7 @@ class SpeakerEmbedOperator(Operator):
             custom = dict(cut.custom) if cut.custom else {}
             custom["speaker_embedding"] = emb_list
             assert isinstance(self.config, SpeakerEmbedConfig)
-            custom["speaker_embedding_model"] = f"speechbrain/{self.config.speechbrain_model}"
+            custom["speaker_embedding_model"] = self.config.speechbrain_model
             custom["speaker_embedding_dim"] = len(emb_list)
 
             out_cuts.append(cut.model_copy(update={"custom": custom}))

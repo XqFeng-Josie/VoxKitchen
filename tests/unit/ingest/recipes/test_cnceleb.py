@@ -17,10 +17,14 @@ def test_cnceleb_data_subset_walks_all_utterances(mock_cnceleb: Path, make_run_c
     """`subsets=None` (defaults to ['data']) yields every FLAC under data/."""
     recipe = get_recipe("cnceleb")
     cutset = recipe.prepare(mock_cnceleb, None, make_run_context("ingest", stage_index=0))
-    # 3 fixture files in data/, spread across 2 speakers.
-    assert len(cutset) == 3
-    speakers = {c.supervisions[0].speaker for c in cutset}
-    assert speakers == {"id00000", "id00001"}
+    speakers = {c.id: c.supervisions[0].speaker for c in cutset}
+    # interview-01-001 exists for two speakers; the ids tell them apart.
+    assert speakers == {
+        "data-id00000-interview-01-001": "id00000",
+        "data-id00000-vlog-01-001": "id00000",
+        "data-id00001-interview-01-001": "id00001",
+        "data-id00800-singing-01-001": "id00800",
+    }
 
 
 def test_cnceleb_dev_subset_expands_speaker_ids_to_utterances(
@@ -56,8 +60,13 @@ def test_cnceleb_eval_subset_walks_separate_enrol_and_test_dirs(
     """
     recipe = get_recipe("cnceleb")
     cutset = recipe.prepare(mock_cnceleb, ["eval"], make_run_context("ingest", stage_index=0))
-    # 2 enroll + 2 test in the fixture.
-    assert len(cutset) == 4
+    # The file names, as in trials.lst.
+    assert sorted(c.id for c in cutset) == [
+        "id00800-enroll",
+        "id00800-singing-01-001",
+        "id00801-enroll",
+        "id00801-vlog-01-001",
+    ]
     for cut in cutset:
         assert cut.custom["subset"] == "eval"
 
@@ -83,7 +92,7 @@ def test_cnceleb_speaker_and_language_tags(mock_cnceleb: Path, make_run_context)
     cutset = recipe.prepare(mock_cnceleb, None, make_run_context("ingest", stage_index=0))
     for cut in cutset:
         sup = cut.supervisions[0]
-        assert sup.speaker.startswith("id000"), f"unexpected speaker: {sup.speaker!r}"
+        assert sup.speaker.startswith("id00"), f"unexpected speaker: {sup.speaker!r}"
         assert sup.language == "zh"
         assert sup.text == ""
 
@@ -98,7 +107,9 @@ def test_cnceleb_overlap_in_subsets_deduplicates(mock_cnceleb: Path, make_run_co
     cutset = recipe.prepare(
         mock_cnceleb, ["data", "dev"], make_run_context("ingest", stage_index=0)
     )
-    assert len(cutset) == 3  # still 3 unique data/ utterances
+    assert len(cutset) == 4  # still the data/ utterances
+    # The more specific label wins, whatever the order of the request.
+    assert {c.supervisions[0].speaker for c in cutset if c.custom["subset"] == "dev"} == {"id00000"}
 
 
 def test_cnceleb_data_plus_eval_combines_disjoint_audio(
@@ -106,38 +117,27 @@ def test_cnceleb_data_plus_eval_combines_disjoint_audio(
 ) -> None:
     """data + eval are disjoint audio sets — should be additive.
 
-    data/ has 3 utterances; eval/ has 4 separate audio files. The
-    combined CutSet should have 7 cuts.
+    data/ has 4 utterances; eval/ has 4 separate audio files. The
+    combined CutSet should have 8 cuts, also for id00800, whose
+    singing-01-001 is in both.
     """
     recipe = get_recipe("cnceleb")
     cutset = recipe.prepare(
         mock_cnceleb, ["data", "eval"], make_run_context("ingest", stage_index=0)
     )
-    assert len(cutset) == 7
+    assert len({c.id for c in cutset}) == 8
 
 
 def test_cnceleb_unknown_subset_raises(mock_cnceleb: Path, make_run_context) -> None:
     """A typo'd subset value fails fast."""
     recipe = get_recipe("cnceleb")
-    with pytest.raises(ValueError, match="unknown CN-Celeb subset"):
+    with pytest.raises(ValueError, match="unknown subset"):
         recipe.prepare(mock_cnceleb, ["train"], make_run_context("ingest", stage_index=0))
 
 
-def test_cnceleb_handles_missing_dev_lst(tmp_path: Path, make_run_context) -> None:
-    """`subsets=['dev']` on a data-only tree (no dev/) returns empty.
-
-    Partial extracts shouldn't abort when the user happens to ask for a
-    missing split — they should produce a zero-Cut CutSet so downstream
-    stages see "no data" and behave sensibly.
-    """
-    import numpy as np
-    import soundfile as sf
-
-    spk = tmp_path / "CN-Celeb_flac" / "data" / "id00000"
-    spk.mkdir(parents=True)
-    audio = np.sin(np.linspace(0, 1, 16000)).astype(np.float32) * 0.5
-    sf.write(spk / "vlog-01-001.flac", audio, 16000, format="FLAC")
-
+def test_cnceleb_missing_dev_lst_raises(mock_cnceleb: Path, make_run_context) -> None:
+    """Asking for a split that is not on disk must not yield an empty CutSet."""
+    (mock_cnceleb / "CN-Celeb_flac" / "dev" / "dev.lst").unlink()
     recipe = get_recipe("cnceleb")
-    cutset = recipe.prepare(tmp_path, ["dev"], make_run_context("ingest", stage_index=0))
-    assert len(cutset) == 0
+    with pytest.raises(FileNotFoundError, match="subset 'dev' not found"):
+        recipe.prepare(mock_cnceleb, ["dev"], make_run_context("ingest", stage_index=0))

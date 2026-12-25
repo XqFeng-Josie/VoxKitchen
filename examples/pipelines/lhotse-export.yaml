@@ -1,0 +1,53 @@
+# Raw audio → transcribed segments as Lhotse manifests, for k2/icefall training.
+#
+# Flow: resample (16kHz) → VAD → ASR → Lhotse CutSet
+#
+# Usage:
+#   1. Put your audio files in ./data/
+#   2. vkit docker run --tag asr examples/pipelines/lhotse-export.yaml --dry-run
+#   3. vkit docker run --tag asr examples/pipelines/lhotse-export.yaml
+#   4. Load the result from this directory:
+#        from lhotse import load_manifest_lazy
+#        cuts = load_manifest_lazy("output/lhotse/cuts.jsonl.gz")
+#
+# Audio paths are relative to the directory you ran the pipeline in. To train
+# from another directory, map them first:
+#   cuts = cuts.map(lambda c: c.with_recording_path_prefix("/path/to/this/directory"))
+#
+# The segments are time ranges in the resampled files, so keep ./work.
+
+version: "0.1"
+name: lhotse-export
+description: "Raw audio → transcribed segments as a Lhotse CutSet"
+work_dir: ./work/${name}
+
+ingest:
+  source: dir
+  args:
+    root: ./data
+    recursive: true
+
+stages:
+  - name: resample
+    op: resample
+    args:
+      target_sr: 16000
+      target_channels: 1
+
+  - name: vad
+    op: webrtc_vad
+    args:
+      aggressiveness: 2
+      min_speech_duration_ms: 500
+      min_silence_duration_ms: 300   # keep short pauses inside a segment
+
+  - name: asr
+    op: faster_whisper_asr
+    args:
+      model: large-v3
+      compute_type: float16          # int8 is used automatically on CPU
+
+  - name: pack
+    op: pack_lhotse                  # output: cuts, recordings, supervisions (.jsonl.gz)
+    args:
+      output_dir: ./output/lhotse

@@ -33,7 +33,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from voxkitchen.cli.hints import lookup_extras_hint
+from voxkitchen.cli.hints import import_errors, lookup_extras_hint
 from voxkitchen.runtime import env_resolver
 
 # Rich console on stderr so --json can emit pure JSON on stdout without pollution.
@@ -65,6 +65,7 @@ EXPECTED_OPERATORS: dict[str, set[str]] = {
         "webrtc_vad",
         "fixed_segment",
         "silence_split",
+        "speaker_segment",
         # Augmentation
         "speed_perturb",
         "volume_perturb",
@@ -101,6 +102,8 @@ EXPECTED_OPERATORS: dict[str, set[str]] = {
         "pack_webdataset",
         "pack_parquet",
         "pack_kaldi",
+        "pack_lhotse",
+        "pack_finetune",
     },
 }
 
@@ -252,6 +255,12 @@ def doctor(
         help="Image group to validate against (core|asr|tts). Exits non-zero "
         "if any expected operator is missing. Intended for Dockerfile use.",
     ),
+    check_imports: bool = typer.Option(
+        False,
+        "--check-imports",
+        help="Also import the packages of every expected operator, to find versions "
+        "that do not work together. Slow.",
+    ),
     json_out: bool = typer.Option(
         False,
         "--json",
@@ -294,6 +303,15 @@ def doctor(
         _emit_json(image_kind, available, expected, missing, warmup)
     else:
         _emit_table(image_kind, available, expected, missing, extra, warmup)
+
+    if check_imports:
+        broken = {
+            op: errors for op in sorted(expected & available) if (errors := import_errors(op))
+        }
+        for op, errors in broken.items():
+            typer.echo(f"{op}: {'; '.join(errors)}", err=True)
+        if broken:
+            raise typer.Exit(code=1)
 
     if expect and missing:
         if not json_out:

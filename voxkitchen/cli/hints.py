@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import os
 from pathlib import Path
 
 from rich import print as rprint
 
-from voxkitchen.runtime.env_resolver import EXTRA_TO_ENV
+from voxkitchen.runtime.env_resolver import (
+    EXTRA_TO_ENV,
+    EnvResolutionError,
+    current_env,
+    resolve_env,
+)
 
 OPERATOR_EXTRAS_HINTS: dict[str, str] = {
     "faster_whisper_asr": "asr",
@@ -41,6 +48,138 @@ OPERATOR_EXTRAS_HINTS: dict[str, str] = {
     "tts_cosyvoice": "tts-cosyvoice",
     "tts_fish_speech": "tts-fish-speech",
 }
+
+
+# Import names an operator needs at runtime beyond the base install. A tuple
+# means any one of them is enough. Lets `vkit run` tell users up front what is
+# missing instead of failing with ModuleNotFoundError halfway through a run.
+OPERATOR_MODULES: dict[str, list[str | tuple[str, ...]]] = {
+    "audio_fingerprint_dedup": ["librosa", "simhash"],
+    "bandwidth_estimate": ["torch"],
+    "codec_tokenize": ["torch", ("encodec", "dac")],
+    "dnsmos_score": ["speechmos", "onnxruntime"],
+    "emotion_recognize": ["funasr", "torch"],
+    "faster_whisper_asr": ["faster_whisper"],
+    "forced_align": ["qwen_asr"],
+    "gender_classify": [("librosa", "speechbrain", "inaSpeechSegmenter")],
+    "mel_extract": [("torchaudio", "librosa")],
+    "pack_huggingface": ["datasets"],
+    "pack_parquet": ["pyarrow"],
+    "pack_webdataset": ["webdataset"],
+    "paraformer_asr": ["funasr", "torch"],
+    "pitch_stats": ["pyworld"],
+    "pyannote_diarize": ["pyannote"],
+    "qwen3_asr": ["qwen_asr"],
+    "sensevoice_asr": ["funasr", "torch"],
+    "silence_split": ["librosa"],
+    "silero_vad": ["silero_vad"],
+    "speaker_embed": [("wespeaker", "speechbrain")],
+    "speech_enhance": ["df", "torch"],
+    "speechbrain_langid": ["speechbrain"],
+    "speed_perturb": ["torch", "torchaudio"],
+    "tts_chattts": ["ChatTTS"],
+    "tts_cosyvoice": ["cosyvoice"],
+    "tts_fish_speech": ["fish_speech"],
+    "tts_kokoro": ["kokoro"],
+    "utmos_score": ["torch"],
+    "webrtc_vad": ["webrtcvad"],
+    "wenet_asr": ["wenet"],
+    "whisper_langid": [("whisper", "faster_whisper")],
+    "whisper_openai_asr": ["whisper"],
+    "whisperx_asr": [("whisperx", "faster_whisper")],
+}
+
+# Extras for operators whose class declares none (a pure-Python fallback or a
+# base-install method exists) but which still need one of these packages.
+_UNDECLARED_EXTRAS: dict[str, str] = {
+    "bandwidth_estimate": "audio",
+    "gender_classify": "segment",
+    "mel_extract": "segment",
+}
+
+# Installed from git inside the images, so there is no pip extra to suggest.
+_DOCKER_ONLY_EXTRAS = frozenset({"wenet", "tts-fish-speech", "tts-cosyvoice"})
+
+
+# Where the top-level package imports lazily and says nothing about the parts
+# that the operators use.
+_DEEP_IMPORTS: dict[str, list[str]] = {
+    "cosyvoice": ["cosyvoice.cli.cosyvoice", "cosyvoice.dataset.processor"],
+    "df": ["df.enhance"],
+    "encodec": ["encodec.model"],
+    "fish_speech": ["fish_speech.inference_engine"],
+    "pyannote": ["pyannote.audio"],
+    "speechbrain": ["speechbrain.inference.classifiers", "speechbrain.inference.speaker"],
+}
+
+
+def import_errors(op_name: str) -> list[str]:
+    """Import the packages ``op_name`` needs and return what goes wrong.
+
+    Unlike :func:`missing_modules` this also finds packages that are installed but
+    do not work together. It is slow: some of them take seconds to import.
+    """
+    errors: list[str] = []
+    for requirement in OPERATOR_MODULES.get(op_name, []):
+        options = (requirement,) if isinstance(requirement, str) else requirement
+        failures = []
+        for option in options:
+            try:
+                for module in _DEEP_IMPORTS.get(option, [option]):
+                    importlib.import_module(module)
+                break
+            except Exception as exc:
+                failures.append(f"{option}: {type(exc).__name__}: {exc}")
+        else:
+            errors.append(" / ".join(failures))
+    return errors
+
+
+def missing_modules(op_name: str) -> list[str]:
+    """Return the import names ``op_name`` needs that this Python cannot find."""
+    missing: list[str] = []
+    for requirement in OPERATOR_MODULES.get(op_name, []):
+        options = (requirement,) if isinstance(requirement, str) else requirement
+        if not any(importlib.util.find_spec(option) for option in options):
+            missing.append(" or ".join(options))
+    return missing
+
+
+def local_requirements_report(op_names: list[str], pipeline: str, docker_tag: str) -> str | None:
+    """Explain how to run ``op_names`` when this environment lacks dependencies.
+
+    Returns None when everything needed is importable. Operators that dispatch
+    to another environment (multi-env Docker images) are not checked here.
+    """
+    here = current_env()
+    lines: list[str] = []
+    extras: set[str] = set()
+    docker_only = False
+    for op_name in dict.fromkeys(op_names):
+        try:
+            if resolve_env(op_name) != here:
+                continue
+        except EnvResolutionError:
+            continue  # unknown operator: reported by validation, not here
+        missing = missing_modules(op_name)
+        if not missing:
+            continue
+        extra = _UNDECLARED_EXTRAS.get(op_name) or OPERATOR_EXTRAS_HINTS.get(op_name, "")
+        if extra in _DOCKER_ONLY_EXTRAS or not extra:
+            docker_only = True
+        else:
+            extras.add(extra)
+        lines.append(f"  {op_name}: needs {', '.join(missing)}")
+    if not lines:
+        return None
+
+    report = ["this Python environment is missing dependencies for:", *lines, ""]
+    report += ["Run it in Docker, with nothing else to install:"]
+    report += [f"  vkit docker run --tag {docker_tag} {pipeline}"]
+    if not docker_only:
+        report += ["or install the dependencies here:"]
+        report += [f'  pip install "voxkitchen[{",".join(sorted(extras))}]"']
+    return "\n".join(report)
 
 
 def lookup_extras_hint(op_name: str) -> tuple[str, str]:
@@ -124,7 +263,7 @@ def is_managed_runtime() -> bool:
 
     The host ``vkit`` launcher is intended to dispatch into Docker via
     ``vkit docker run`` rather than execute operator code in-process. A few
-    subcommands (``run``, ``download``, ``ingest --source recipe``) are
+    subcommands (``download``, ``ingest --source recipe``) are
     container-side entrypoints — they assume operator/recipe dependencies are
     available in the current Python env. Calling them from a bare ``pipx``
     install on the host typically fails as soon as a missing dep is hit. We
@@ -148,9 +287,9 @@ def is_managed_runtime() -> bool:
 def warn_if_unmanaged_runtime(*, command: str, recommended: str) -> None:
     """Emit a yellow warning when a container-side entrypoint runs on the host.
 
-    ``command`` is the bare subcommand name (e.g. ``"run"``, ``"download"``)
-    that triggered the warning; ``recommended`` is the supported alternative
-    the user should reach for (e.g. ``"vkit docker run <yaml>"``). No-op
+    ``command`` is the bare subcommand name (e.g. ``"download"``) that
+    triggered the warning; ``recommended`` is the supported alternative the
+    user should reach for (e.g. ``"vkit docker download <recipe>"``). No-op
     inside a managed runtime, see :func:`is_managed_runtime`.
     """
     if is_managed_runtime():

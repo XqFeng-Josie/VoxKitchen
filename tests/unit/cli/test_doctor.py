@@ -9,9 +9,12 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from typer.testing import CliRunner
 from voxkitchen.cli.main import app
 from voxkitchen.runtime import env_resolver
+
+from tests.fake_env import install_fake_python
 
 
 def test_doctor_single_env_no_expect_lists_operators() -> None:
@@ -52,12 +55,10 @@ def test_doctor_json_stdout_is_pure_json(tmp_path: Path) -> None:
 
 def _make_fake_envs(tmp_path: Path, env_names: list[str]) -> Path:
     """Create a directory layout that mimics /opt/voxkitchen/envs with a
-    working Python interpreter symlinked into each named subdir."""
+    working Python interpreter in each named subdir."""
     envs_dir = tmp_path / "envs"
     for name in env_names:
-        bin_dir = envs_dir / name / "bin"
-        bin_dir.mkdir(parents=True)
-        (bin_dir / "python").symlink_to(sys.executable)
+        install_fake_python(envs_dir / name / "bin")
     return envs_dir
 
 
@@ -140,3 +141,24 @@ def test_normalize_text_is_in_core_image_group() -> None:
         "normalize_text must be in EXPECTED_OPERATORS['core'] so image_for_op "
         "routes it to slim, not latest. See sweep design doc."
     )
+
+
+def test_check_imports_finds_packages_that_do_not_work_together(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: an image had a pyarrow that refuses its NumPy, and passed the check."""
+    from voxkitchen.cli import hints
+
+    (tmp_path / "vkit_broken_dep.py").write_text("raise ImportError('needs NumPy 2')\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(hints, "OPERATOR_MODULES", {"pack_jsonl": ["vkit_broken_dep"]})
+    assert hints.missing_modules("pack_jsonl") == []
+
+    runner = CliRunner()
+    result = runner.invoke(app, ["doctor", "--expect", "core", "--check-imports"])
+    assert result.exit_code == 1
+    assert "pack_jsonl: vkit_broken_dep: ImportError: needs NumPy 2" in result.output
+
+    monkeypatch.setattr(hints, "OPERATOR_MODULES", {"pack_jsonl": [("vkit_broken_dep", "json")]})
+    result = runner.invoke(app, ["doctor", "--expect", "core", "--check-imports"])
+    assert result.exit_code == 0, result.output

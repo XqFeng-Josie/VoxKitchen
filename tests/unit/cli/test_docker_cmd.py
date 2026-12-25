@@ -9,6 +9,7 @@ validating flag assembly, not Docker itself.
 
 from __future__ import annotations
 
+import json
 import os
 from unittest.mock import patch
 
@@ -165,6 +166,17 @@ def test_run_mounts_data_for_template_relative_paths(fake_docker, tmp_path) -> N
     assert (tmp_path / "output").is_dir()
 
 
+def test_run_tells_operators_the_host_paths_of_the_mounts(fake_docker, tmp_path) -> None:
+    """pack_finetune writes absolute paths that must be valid outside the container."""
+    _, cmd = _invoke(["docker", "run", "examples/foo.yaml"])
+    assert cmd is not None
+    (value,) = [arg for arg in cmd if arg.startswith("VKIT_HOST_PATHS=")]
+    mounts = json.loads(value.partition("=")[2])
+    assert mounts == {"/app/work": f"{tmp_path}/work", "/app/output": f"{tmp_path}/output"}
+    for container, host in mounts.items():
+        assert f"{host}:{container}" in cmd
+
+
 def test_run_auto_envfile_when_dotenv_present(fake_docker, tmp_path) -> None:
     (tmp_path / ".env").write_text("HF_TOKEN=hf_xxx\n", encoding="utf-8")
     _, cmd = _invoke(["docker", "run", "foo.yaml"])
@@ -313,7 +325,7 @@ def test_download_mounts_data_and_forwards_recipe_args(fake_docker, tmp_path) ->
             "--root",
             "./data/fleurs",
             "--subsets",
-            "en_us,zh_cn",
+            "en_us,cmn_hans_cn",
         ]
     )
     assert cmd is not None
@@ -329,7 +341,7 @@ def test_download_mounts_data_and_forwards_recipe_args(fake_docker, tmp_path) ->
         "--root",
         "./data/fleurs",
         "--subsets",
-        "en_us,zh_cn",
+        "en_us,cmn_hans_cn",
     ]
 
 
@@ -380,11 +392,12 @@ def test_build_uses_project_docker_workspace(fake_docker, tmp_path) -> None:
     assert isinstance(env, dict)
 
     docker_dir = tmp_path / ".docker"
-    assert env["DOCKER_CONFIG"] == str(docker_dir / "config")
+    # Registry logins stay out of the build context.
+    assert "DOCKER_CONFIG" not in env
     assert env["TMPDIR"] == str(docker_dir / "tmp")
     assert env["BUILDX_CONFIG"] == str(docker_dir / "buildx")
     assert env["XDG_CACHE_HOME"] == str(docker_dir / "cache")
-    assert (docker_dir / "config").is_dir()
+    assert not (docker_dir / "config").exists()
     assert (docker_dir / "tmp").is_dir()
     assert (docker_dir / "buildx").is_dir()
     assert (docker_dir / "cache").is_dir()
@@ -396,20 +409,18 @@ def test_build_respects_custom_docker_workspace(fake_docker, tmp_path, monkeypat
     _, _, kwargs = _invoke_details(["docker", "build", "slim"])
     env = kwargs.get("env")
     assert isinstance(env, dict)
-    assert env["DOCKER_CONFIG"] == str(custom / "config")
     assert env["TMPDIR"] == str(custom / "tmp")
-    assert (custom / "config").is_dir()
     assert (custom / "tmp").is_dir()
 
 
 def test_build_reads_hf_token_from_dotenv(fake_docker, tmp_path) -> None:
     (tmp_path / ".env").write_text("HF_TOKEN=hf_abc123\nOTHER=x\n", encoding="utf-8")
-    _, cmd = _invoke(["docker", "build", "asr"])
+    _, cmd, kwargs = _invoke_details(["docker", "build", "asr"])
     assert cmd is not None
-    # Should see --build-arg HF_TOKEN=hf_abc123
-    assert "--build-arg" in cmd
-    idx = cmd.index("--build-arg")
-    assert cmd[idx + 1] == "HF_TOKEN=hf_abc123"
+    # Passed as a secret: build args are readable in the image history.
+    assert cmd[cmd.index("--secret") + 1] == "id=hf_token,env=HF_TOKEN"
+    assert kwargs["env"]["HF_TOKEN"] == "hf_abc123"
+    assert "hf_abc123" not in " ".join(cmd)
     # Target applied
     assert cmd[cmd.index("--target") + 1] == "asr"
 
@@ -418,7 +429,15 @@ def test_build_no_hf_token_flag(fake_docker, tmp_path) -> None:
     (tmp_path / ".env").write_text("HF_TOKEN=hf_abc123\n", encoding="utf-8")
     _, cmd = _invoke(["docker", "build", "--no-hf-token"])
     assert cmd is not None
-    assert "--build-arg" not in cmd
+    assert "--secret" not in cmd
+
+
+def test_build_slim_uses_the_small_base_image(fake_docker) -> None:
+    _, slim = _invoke(["docker", "build", "slim"])
+    _, asr = _invoke(["docker", "build", "asr"])
+    assert slim is not None and asr is not None
+    assert f"BASE_IMAGE={docker_cmd.SLIM_BASE_IMAGE}" in slim
+    assert not any("BASE_IMAGE" in arg for arg in asr)
 
 
 def test_shell_is_interactive_bash(fake_docker) -> None:

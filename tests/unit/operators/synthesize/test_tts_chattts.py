@@ -78,7 +78,7 @@ def test_tts_chattts_infer_failure_propagates(tmp_path: Path, monkeypatch, make_
             def __init__(self, **kw):
                 pass
 
-        def infer(self, texts, params_infer_code=None):
+        def infer(self, texts, skip_refine_text=False, params_infer_code=None):
             raise RuntimeError("simulated chattts crash")
 
     op = TtsChatTTSOperator(TtsChatTTSConfig(), make_run_context("tts"))

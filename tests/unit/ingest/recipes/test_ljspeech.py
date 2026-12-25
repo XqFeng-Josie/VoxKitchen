@@ -61,3 +61,20 @@ def test_ljspeech_missing_metadata_raises(tmp_path: Path, make_run_context) -> N
     recipe = get_recipe("ljspeech")
     with pytest.raises(FileNotFoundError, match=r"metadata\.csv"):
         recipe.prepare(tmp_path, None, make_run_context("ingest", stage_index=0))
+
+
+def test_ljspeech_unknown_subset_raises(mock_ljspeech: Path, make_run_context) -> None:
+    """LJSpeech has no splits; asking for one must not return the whole corpus."""
+    recipe = get_recipe("ljspeech")
+    with pytest.raises(ValueError, match="unknown subset 'train'"):
+        recipe.prepare(mock_ljspeech, ["train"], make_run_context("ingest", stage_index=0))
+
+
+def test_ljspeech_left_out_rows_are_reported(mock_ljspeech: Path, make_run_context, caplog) -> None:
+    metadata = mock_ljspeech / "LJSpeech-1.1" / "metadata.csv"
+    metadata.write_text(metadata.read_text() + "LJ001-0003|Gone.|Gone.\nLJ001-0004|cut off\n")
+    recipe = get_recipe("ljspeech")
+    cutset = recipe.prepare(mock_ljspeech, None, make_run_context("ingest", stage_index=0))
+    assert len(cutset) == 2
+    assert "audio file missing: 1" in caplog.text
+    assert "row without id|text|normalized text: 1" in caplog.text

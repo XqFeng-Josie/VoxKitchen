@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -71,3 +72,19 @@ def test_pack_wds_creates_tar(mono_wav_16k: Path, tmp_path: Path) -> None:
 
     # Returns cuts unchanged
     assert [c.id for c in result] == [cut.id]
+
+
+def test_ids_with_dots_stay_separate_samples(
+    mono_wav_16k: Path, tmp_path: Path, make_run_context
+) -> None:
+    """WebDataset takes everything up to the first dot as the sample key."""
+    import webdataset as wds
+
+    op_cls = get_operator("pack_webdataset")
+    ids = ["ep1.part1", "ep1.part2", "ep1_part1"]
+    cuts = [_cut_from_path(mono_wav_16k).model_copy(update={"id": cid}) for cid in ids]
+    op_cls(op_cls.config_cls(output_dir=str(tmp_path)), make_run_context()).process(CutSet(cuts))
+
+    samples = list(wds.WebDataset(str(tmp_path / "shard-00000.tar"), shardshuffle=False))
+    assert [json.loads(s["metadata.json"])["id"] for s in samples] == ids
+    assert all(s["audio.wav"] == mono_wav_16k.read_bytes() for s in samples)

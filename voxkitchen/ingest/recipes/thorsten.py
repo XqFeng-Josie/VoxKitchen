@@ -5,30 +5,27 @@ recorded by Thorsten Müller for open TTS training, released under CC0-1.0
 (2021.02 "neutral" release on OpenSLR resource 95). It is the de facto
 open German TTS dataset — used by Coqui, Piper, and Home Assistant.
 
-Directory layout inside ``thorsten-de_v02.tgz``::
+Directory layout inside ``thorsten-de_v02.tgz``, whose top directory does
+not carry the version of the archive name::
 
-    thorsten-de_v02/
-      metadata.csv    # LJSpeech-style: id|text|text_normalized
-      wavs/<id>.wav   # 22.05 kHz mono, single male speaker
+    thorsten-de/
+      metadata.csv         # LJSpeech-style: id|text
+      metadata_train.csv   # a part of it, for training
+      wavs/<id>.wav        # 22.05 kHz mono, single male speaker; the id is a hash
 
-We emit one Cut per metadata row and prefer the **normalized** transcript
-(matching the LJSpeech recipe convention). Speaker label is constant
-(``thorsten``) because the corpus is mono-speaker by design.
+We emit one Cut per ``metadata.csv`` row. A third column, if there is one, is
+the normalized transcript and preferred, as in the LJSpeech recipe. The speaker
+label is constant (``thorsten``) because the corpus is mono-speaker by design.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from voxkitchen.ingest.recipes import register_recipe
-from voxkitchen.ingest.recipes.base import Recipe
-from voxkitchen.schema.cut import Cut
+from voxkitchen.ingest.recipes.base import CutCollector, Recipe
 from voxkitchen.schema.cutset import CutSet
-from voxkitchen.schema.provenance import Provenance
-from voxkitchen.schema.supervision import Supervision
-from voxkitchen.utils.audio import recording_from_file
 
 if TYPE_CHECKING:
     from voxkitchen.pipeline.context import RunContext
@@ -52,87 +49,36 @@ class ThorstenVoiceRecipe(Recipe):
     }
 
     def prepare(self, root: Path, subsets: list[str] | None, ctx: RunContext) -> CutSet:
-        # The tarball extracts to <root>/thorsten-de_v02/ ; tolerate the
-        # "user already pointed at the inner directory" layout.
-        ds_dir = root / "thorsten-de_v02"
-        effective_root = ds_dir if ds_dir.is_dir() else root
-
-        metadata = effective_root / "metadata.csv"
+        corpus = self._corpus_dir(root, "thorsten-de", "thorsten-de_v02")
+        metadata = corpus / "metadata.csv"
         if not metadata.is_file():
             raise FileNotFoundError(
-                f"thorsten-voice metadata.csv not found under {effective_root}. "
+                f"thorsten-voice metadata.csv not found under {corpus}. "
                 "Extract thorsten-de_v02.tgz into the recipe root first."
             )
+        # The corpus has no partitions; "default" is the name of its download.
+        self._pick_subsets(subsets, known=["default"], found=["default"], where=corpus)
 
-        wav_dir = effective_root / "wavs"
-        if not wav_dir.is_dir():
-            raise FileNotFoundError(
-                f"thorsten-voice wavs/ directory not found under {effective_root}"
+        cuts = CutCollector(self.name, ctx)
+        for line in metadata.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            fields = line.strip().split("|")
+            if len(fields) < 2:
+                cuts.skip("metadata.csv row without id|text", line)
+                continue
+            utt_id, raw_text = fields[:2]
+            normalized_text = (fields[2] if len(fields) > 2 else "") or raw_text
+            cuts.add(
+                utt_id,
+                corpus / "wavs" / f"{utt_id}.wav",
+                text=normalized_text,
+                speaker=_SPEAKER_ID,
+                language=_LANGUAGE,
+                gender="m",
+                custom={"raw_text": raw_text} if raw_text != normalized_text else {},
             )
-
-        # ``subsets`` accepted for API symmetry with other recipes; the
-        # 2021.02 release has no native partitions.
-        cuts: list[Cut] = []
-        for utt_id, raw_text, normalized_text in self._parse_metadata(metadata):
-            audio_path = wav_dir / f"{utt_id}.wav"
-            if not audio_path.exists():
-                # Skip rows whose audio is missing rather than abort —
-                # partial extracts are recoverable.
-                continue
-            rec = recording_from_file(audio_path, recording_id=utt_id)
-            cuts.append(
-                Cut(
-                    id=utt_id,
-                    recording_id=rec.id,
-                    start=0.0,
-                    duration=rec.duration,
-                    recording=rec,
-                    supervisions=[
-                        Supervision(
-                            id=f"{utt_id}__text",
-                            recording_id=rec.id,
-                            start=0.0,
-                            duration=rec.duration,
-                            text=normalized_text or raw_text,
-                            speaker=_SPEAKER_ID,
-                            language=_LANGUAGE,
-                            gender="m",
-                        )
-                    ],
-                    provenance=Provenance(
-                        source_cut_id=None,
-                        generated_by="thorsten_voice_recipe@1",
-                        stage_name=ctx.stage_name,
-                        created_at=datetime.now(timezone.utc),
-                        pipeline_run_id=ctx.pipeline_run_id,
-                    ),
-                    custom={"raw_text": raw_text} if raw_text != normalized_text else {},
-                )
-            )
-        return CutSet(cuts)
-
-    @staticmethod
-    def _parse_metadata(path: Path) -> list[tuple[str, str, str]]:
-        """Parse metadata.csv into ``(utt_id, raw_text, normalized_text)`` rows.
-
-        Same ``|``-separated, no-header layout as LJSpeech. The 2021.02
-        Thorsten release sometimes ships rows with only two fields (the
-        normalized column is omitted when it matches the raw text); treat
-        those as ``normalized_text == raw_text`` rather than skip.
-        """
-        rows: list[tuple[str, str, str]] = []
-        for line in path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            parts = line.split("|")
-            if len(parts) < 2:
-                continue
-            utt_id = parts[0]
-            raw_text = parts[1]
-            normalized_text = parts[2] if len(parts) >= 3 else raw_text
-            rows.append((utt_id, raw_text, normalized_text))
-        return rows
+        return cuts.finish(corpus)
 
 
 register_recipe(ThorstenVoiceRecipe())

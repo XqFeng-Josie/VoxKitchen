@@ -14,6 +14,7 @@ import numpy as np
 import soundfile as sf
 
 from voxkitchen.operators.base import Operator, OperatorConfig
+from voxkitchen.operators.custom_fields import ALTERED_AUDIO_CLEARS, altered_audio_custom
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
@@ -21,6 +22,7 @@ from voxkitchen.schema.provenance import Provenance
 from voxkitchen.utils.audio import (
     AUDIO_EXTENSIONS,
     load_audio_for_cut,
+    rebase_supervisions,
     recording_from_file,
     save_audio,
 )
@@ -42,7 +44,13 @@ class NoiseAugmentOperator(Operator):
     produces_audio = True
     reads_audio_bytes = True
     reads: ClassVar[list[str]] = ["audio"]
-    writes: ClassVar[list[str]] = ["custom.noise_snr_db", "custom.noise_file"]
+    writes: ClassVar[list[str]] = [
+        "custom.noise_snr_db",
+        "custom.noise_file",
+        "custom.origin_start",
+        "custom.origin_end",
+    ]
+    clears: ClassVar[list[str]] = ALTERED_AUDIO_CLEARS
 
     _noise_files: list[Path]
 
@@ -79,9 +87,9 @@ class NoiseAugmentOperator(Operator):
             tag = f"noise_snr{snr_db:.0f}dB"
             out_path = derived_dir / f"{cut.id}__{tag}.wav"
             save_audio(out_path, mixed, sr)
-            new_rec = recording_from_file(out_path, recording_id=f"{cut.recording_id}_{tag}")
+            new_rec = recording_from_file(out_path, recording_id=f"{cut.id}_{tag}")
 
-            custom = dict(cut.custom) if cut.custom else {}
+            custom = altered_audio_custom(cut)
             custom["noise_snr_db"] = snr_db
             custom["noise_file"] = self._noise_files[noise_idx].name
 
@@ -92,8 +100,8 @@ class NoiseAugmentOperator(Operator):
                     start=0.0,
                     duration=new_rec.duration,
                     recording=new_rec,
-                    supervisions=cut.supervisions,
-                    metrics=cut.metrics,
+                    supervisions=rebase_supervisions(cut, new_rec),
+                    metrics={},
                     provenance=Provenance(
                         source_cut_id=cut.id,
                         generated_by=f"noise_augment@{snr_db}dB",

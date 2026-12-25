@@ -145,3 +145,18 @@ def test_ffmpeg_convert_origin_offsets_are_absolute_in_source(
     # Segment 1: was at (0.8, 0.8+0.3=1.1) in the source — MUST differ from seg 0
     assert stage3_result[1].custom["origin_start"] == 0.8
     assert stage3_result[1].custom["origin_end"] == 1.1
+
+
+@pytest.mark.parametrize(
+    ("cut_id", "expected"),
+    [
+        ("demo1", "demo1"),
+        ("demo1__wav__svad3", "demo1__svad3"),
+        ("demo1__svad3__wav", "demo1__svad3"),
+        ("demo1__wavy", "demo1__wavy"),
+    ],
+)
+def test_clean_name_depends_only_on_the_cut_id(cut_id: str, expected: str) -> None:
+    """Regression: names used a per-worker counter, so with several workers 13
+    segments ended up in 4 files."""
+    assert FfmpegConvertOperator._clean_name(cut_id) == expected

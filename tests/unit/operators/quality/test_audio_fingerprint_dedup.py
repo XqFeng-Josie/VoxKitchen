@@ -84,3 +84,10 @@ def test_dedup_keeps_different_cuts(mono_wav_16k: Path, stereo_wav_44k: Path) ->
     result = list(op.process(CutSet([cut1, cut2])))
 
     assert len(result) == 2
+
+
+def test_dedup_sees_all_cuts_at_once() -> None:
+    """Regression: split over several workers, most duplicates were never compared."""
+    from voxkitchen.operators.quality.audio_fingerprint_dedup import AudioFingerprintDedupOperator
+
+    assert AudioFingerprintDedupOperator.parallelizable is False

@@ -9,13 +9,17 @@ Runtime: ``vkit docker run --tag asr <yaml>``
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
 from typing import ClassVar
 
+import soundfile as sf
+
+from voxkitchen.operators.annotate._common import load_mono
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.supervision import Supervision
-from voxkitchen.utils.audio import load_audio_for_cut
 from voxkitchen.utils.language import normalize_language
 
 
@@ -49,32 +53,23 @@ class WenetAsrOperator(Operator):
         import wenet
 
         assert isinstance(self.config, WenetAsrConfig)
-        self._decoder = wenet.load_model(self.config.model)
+        self._decoder = wenet.load_model(self.config.model, device=self.ctx.device)
 
     def process(self, cuts: CutSet) -> CutSet:
         assert isinstance(self.config, WenetAsrConfig)
         out = []
         for cut in cuts:
-            audio, sr = load_audio_for_cut(cut)
-            if audio.ndim == 2:
-                audio = audio[:, 0]
+            audio, sr = load_mono(cut)
 
-            # WeNet's CLI model transcribes from a wav file path. load_model()
-            # returns the raw ASRModel with `transcribe(wav)` -> a result object
-            # whose `.text` is the decoded string (older versions returned a
-            # str/dict; handle both).
-            if cut.recording and cut.recording.sources:
-                audio_path = cut.recording.sources[0].source
-                result = self._decoder.transcribe(audio_path)
-            else:
-                # Fallback: save to temp file
-                import tempfile
-
-                import soundfile as sf
-
-                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
-                    sf.write(f.name, audio, sr)
-                    result = self._decoder.transcribe(f.name)
+            # WeNet's CLI model transcribes from a wav file path, so the cut
+            # needs a file of its own: the recording's file may be longer.
+            # load_model() returns the raw ASRModel with `transcribe(wav)` ->
+            # a result object whose `.text` is the decoded string (older
+            # versions returned a str/dict; handle both).
+            with tempfile.TemporaryDirectory(prefix="vkit-wenet-") as tmp:
+                wav_path = Path(tmp) / "cut.wav"
+                sf.write(wav_path, audio, sr)
+                result = self._decoder.transcribe(str(wav_path))
 
             new_sups: list[Supervision] = []
             if result is not None:

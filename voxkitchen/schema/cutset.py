@@ -144,7 +144,7 @@ class _ProgressCutSet(CutSet):
     def __iter__(self) -> Iterator[Cut]:
         from tqdm import tqdm  # type: ignore[import-untyped]
 
-        return iter(
+        progress: Iterator[Cut] = iter(
             tqdm(
                 self._cuts,
                 desc=self._desc,
@@ -153,3 +153,4 @@ class _ProgressCutSet(CutSet):
                 leave=self._leave,
             )
         )
+        return progress

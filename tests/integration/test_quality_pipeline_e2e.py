@@ -60,6 +60,8 @@ stages:
     assert (kaldi_dir / "text").exists()
     assert (kaldi_dir / "utt2spk").exists()
 
-    # wav.scp should have one line per filtered cut
-    wav_scp_lines = (kaldi_dir / "wav.scp").read_text().strip().split("\n")
-    assert len(wav_scp_lines) == len(filter_cuts)
+    # One utterance per filtered cut, each a time range of one of the recordings
+    segments = [line.split() for line in (kaldi_dir / "segments").read_text().splitlines()]
+    recordings = {line.split()[0] for line in (kaldi_dir / "wav.scp").read_text().splitlines()}
+    assert {utt for utt, *_ in segments} == {c.id for c in filter_cuts}
+    assert {rec for _, rec, *_ in segments} == recordings

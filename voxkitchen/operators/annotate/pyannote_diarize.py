@@ -41,6 +41,10 @@ class PyannoteDiarizeOperator(Operator):
 
     Requires accepting the pyannote model user agreement on HuggingFace and
     setting ``HF_TOKEN`` (or passing ``hf_token`` in the config).
+
+    Speakers are named ``<cut id>__SPEAKER_00`` and so on: pyannote compares
+    voices only within the cut it is given, so the same number in two cuts
+    does not mean the same person.
     """
 
     name = "pyannote_diarize"
@@ -125,7 +129,7 @@ class PyannoteDiarizeOperator(Operator):
                         recording_id=cut.recording_id,
                         start=cut.start + turn.start,
                         duration=turn.end - turn.start,
-                        speaker=speaker_label,
+                        speaker=f"{cut.id}__{speaker_label}",
                     )
                 )
 

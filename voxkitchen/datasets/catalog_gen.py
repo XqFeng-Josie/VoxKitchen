@@ -101,6 +101,17 @@ def _render_page(e: DatasetEntry, dl: RecipeDownloadInfo | None) -> str:
         lines.append("```")
         if dl.subsets:
             lines.append(f"\nSubsets: {', '.join(dl.subsets)}.")
+    elif e.recipe:
+        lines += [
+            f"Download it from the [dataset homepage]({e.homepage}) and unpack it. VoxKitchen "
+            "then reads it with:\n",
+            "```yaml",
+            "ingest:",
+            "  source: recipe",
+            f"  recipe: {e.recipe}",
+            f"  args: {{ root: ./data/{e.id} }}",
+            "```",
+        ]
     else:
         lines.append(f"Obtain from the [dataset homepage]({e.homepage}).")
     if e.notes:
@@ -127,6 +138,8 @@ def build_download_info(entries: list[DatasetEntry]) -> dict[str, RecipeDownload
         if not e.recipe:
             continue
         recipe = get_recipe(e.recipe)
+        if not recipe.can_download:
+            continue
         # FLEURS-style recipes use a custom download() with no download_urls.
         source = (
             download_source_label(recipe.download_urls) if recipe.download_urls else "HuggingFace"

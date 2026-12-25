@@ -11,7 +11,13 @@ from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.provenance import Provenance
-from voxkitchen.utils.audio import load_audio_for_cut, recording_from_file, save_audio
+from voxkitchen.utils.audio import (
+    load_audio_for_cut,
+    rebase_supervisions,
+    recording_from_file,
+    save_audio,
+    with_origin,
+)
 from voxkitchen.utils.time import now_utc
 
 _Audio = np.ndarray[Any, np.dtype[np.float32]]
@@ -31,6 +37,7 @@ class LoudnessNormalizeOperator(Operator):
     produces_audio = True
     reads_audio_bytes = True
     reads: ClassVar[list[str]] = ["audio"]
+    writes: ClassVar[list[str]] = ["custom.origin_start", "custom.origin_end"]
 
     def setup(self) -> None:
         import pyloudnorm
@@ -49,15 +56,15 @@ class LoudnessNormalizeOperator(Operator):
 
             meter = self._pyloudnorm.Meter(sr)
             loudness = meter.integrated_loudness(audio)
-            normalized: _Audio = self._pyloudnorm.normalize.loudness(audio, loudness, target_lufs)
-            normalized = np.clip(normalized, -1.0, 1.0).astype(np.float32)
+            normalized: _Audio = audio
+            if np.isfinite(loudness):  # -inf for silence, where any gain would give NaN
+                normalized = self._pyloudnorm.normalize.loudness(audio, loudness, target_lufs)
+                normalized = np.clip(normalized, -1.0, 1.0).astype(np.float32)
 
             out_path = derived_dir / f"{cut.id}.wav"
             save_audio(out_path, normalized, sr)
             lufs_tag = str(int(abs(target_lufs)))
-            new_rec = recording_from_file(
-                out_path, recording_id=f"{cut.recording_id}_lufs{lufs_tag}"
-            )
+            new_rec = recording_from_file(out_path, recording_id=f"{cut.id}_lufs{lufs_tag}")
 
             out_cuts.append(
                 Cut(
@@ -66,7 +73,7 @@ class LoudnessNormalizeOperator(Operator):
                     start=0.0,
                     duration=new_rec.duration,
                     recording=new_rec,
-                    supervisions=cut.supervisions,
+                    supervisions=rebase_supervisions(cut, new_rec),
                     metrics=cut.metrics,
                     provenance=Provenance(
                         source_cut_id=cut.id,
@@ -75,7 +82,7 @@ class LoudnessNormalizeOperator(Operator):
                         created_at=now_utc(),
                         pipeline_run_id=self.ctx.pipeline_run_id,
                     ),
-                    custom=cut.custom,
+                    custom=with_origin(cut),
                 )
             )
         return CutSet(out_cuts)

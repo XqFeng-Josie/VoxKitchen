@@ -1,6 +1,6 @@
 # Operator Reference
 
-VoxKitchen ships with **52 built-in operators** across 8 categories.
+VoxKitchen ships with **55 built-in operators** across 8 categories.
 
 !!! tip
     Run `vkit operators` to see this list in your terminal, or `vkit operators show <name>` for details.
@@ -8,12 +8,12 @@ VoxKitchen ships with **52 built-in operators** across 8 categories.
 ## Categories
 
 - [Audio Processing](#basic) (4 operators)
-- [Segmentation](#segment) (4 operators)
+- [Segmentation](#segment) (5 operators)
 - [Data Augmentation](#augment) (4 operators)
 - [Annotation](#annotate) (18 operators)
 - [Quality & Filtering](#quality) (11 operators)
 - [Synthesis](#synthesize) (4 operators)
-- [Output / Packing](#pack) (6 operators)
+- [Output / Packing](#pack) (8 operators)
 - [Utility](#noop) (1 operator)
 
 ## Audio Processing { #basic }
@@ -166,10 +166,9 @@ Returns one child Cut per non-silent interval.  No new audio is written.
 
 **Detect speech regions using Silero VAD and emit one child Cut per region.**
 
-Loads the Silero VAD model via torch.hub (cached after first download).
-Works on both GPU and CPU. Requires network on first run to download
-the model (~2 MB). Use ``webrtc_vad`` or ``silence_split`` if torch
-is not available.
+Works on both GPU and CPU. The model ships inside the ``silero-vad``
+package, so no download is needed. Use ``webrtc_vad`` if torch is not
+available.
 
 - **Device:** gpu
 - **Runtime:** `vkit docker run --tag slim <yaml>`
@@ -194,6 +193,62 @@ is not available.
 
 ---
 
+### `speaker_segment`
+
+**Cut diarized recordings into clips that each contain exactly one speaker.**
+
+Run it after ``pyannote_diarize``, or on any input whose supervisions have
+``speaker``. Every clip is a time range of the same recording; no new audio
+is written. Speech is left out only where
+
+- two speakers talk at the same time, or
+- a speaker's stretch is shorter than ``min_duration``. Turns of one speaker
+form one stretch when the pause between them is at most ``max_gap`` and
+nobody else speaks in it.
+
+A stretch longer than ``max_duration`` is split at the longest pause between
+turns, else between two words of ``custom["word_alignments"]``, else at the
+quietest point of the audio. The search covers the second half of the allowed
+length first, so clips do not get shorter than necessary. The audio is only
+read if no pause between turns can be used. If ``max_duration`` is less than
+twice ``min_duration``, a split can leave a rest that is too short to keep.
+
+Cuts without speaker labels produce no clips.
+
+**Order: diarize, then speaker_segment, then ASR.** Text that exists before
+this stage is kept only if it fits: when any transcript segment or aligned
+word reaches past the edge of a clip, part of it was cut off or belongs to
+somebody else, and the clip gets no text at all rather than a wrong one.
+Fields that describe the whole input, such as ``custom["reference_text"]`` and
+embeddings, are always removed.
+
+Speaker labels are passed on unchanged, so equal labels mean the same person,
+also across recordings. That holds for corpus speaker ids and for the labels of
+``pyannote_diarize``, which contain the cut id. It does not hold for a manifest
+made from another diarizer's output, where every file has its own SPEAKER_00:
+put the file name into those labels first. The log warns about such labels.
+
+- **Device:** cpu
+- **Runtime:** `vkit docker run --tag slim <yaml>`
+- **Produces audio:** No
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `max_gap` | float | `0.5` |  |
+| `min_duration` | float | `2.0` |  |
+| `max_duration` | float | `15.0` |  |
+
+```yaml
+- name: my_speaker_segment
+  op: speaker_segment
+  args:
+    max_gap: 0.5
+    min_duration: 2.0
+    max_duration: 15.0
+```
+
+---
+
 ### `webrtc_vad`
 
 **Detect speech regions using webrtcvad and emit one child Cut per region.**
@@ -211,6 +266,7 @@ creates child Cuts for each speech region.  No new audio is written.
 | `aggressiveness` | int | `2` |  |
 | `frame_duration_ms` | int | `30` |  |
 | `min_speech_duration_ms` | int | `250` |  |
+| `min_silence_duration_ms` | int | `0` |  |
 | `padding_ms` | int | `30` |  |
 
 ```yaml
@@ -220,6 +276,7 @@ creates child Cuts for each speech region.  No new audio is written.
     aggressiveness: 2
     frame_duration_ms: 30
     min_speech_duration_ms: 250
+    min_silence_duration_ms: 0
     padding_ms: 30
 ```
 
@@ -322,6 +379,8 @@ creates child Cuts for each speech region.  No new audio is written.
 ### `codec_tokenize`
 
 **Encode audio into discrete codec tokens (EnCodec / DAC).**
+
+Multi-channel audio is reduced to its first channel.
 
 - **Device:** gpu
 - **Runtime:** `vkit docker run --tag slim <yaml>`
@@ -437,10 +496,9 @@ median F0 < threshold (default 165 Hz), else female. Fast, no
 model download, but only ~80-85% accurate on clean adult speech.
 Fails on children, elderly, or noisy audio.
 
-- ``speechbrain``: Use a SpeechBrain EncoderClassifier. More accurate
-(~95%+) but requires model download. Default model is a speaker
-recognition model (placeholder) — override ``speechbrain_model``
-with a true gender classifier for best results.
+- ``speechbrain``: Use a SpeechBrain EncoderClassifier trained for gender.
+Set ``speechbrain_model`` to one whose labels contain ``male`` and
+``female``; the default recognizes speakers and is rejected.
 
 - ``inaspeechsegmenter``: Use INA's speech segmenter which jointly
 detects speech/music/noise and classifies gender. Well-tested in
@@ -471,6 +529,10 @@ the published Docker images because it pulls in TensorFlow.
 ### `mel_extract`
 
 **Extract mel spectrogram and save as .npy file per cut.**
+
+Values are ``log10`` of the mel power spectrogram (HTK mel scale), with
+powers below 1e-5 raised to 1e-5. Multi-channel audio is reduced to its
+first channel.
 
 - **Device:** cpu
 - **Runtime:** `vkit docker run --tag slim <yaml>`
@@ -505,6 +567,9 @@ the published Docker images because it pulls in TensorFlow.
 
 **Normalize ``supervisions[].text`` in place: strip tags, collapse spaces.**
 
+Spaces between Chinese or Japanese characters are removed. Every other
+language, Korean included, keeps one space between words.
+
 - **Device:** cpu
 - **Runtime:** `vkit docker run --tag slim <yaml>`
 - **Produces audio:** No
@@ -530,9 +595,8 @@ the published Docker images because it pulls in TensorFlow.
 
 **Transcribe audio using Paraformer (FunASR).**
 
-The default model includes built-in VAD and punctuation restoration,
-making it suitable for long-form audio without pre-segmentation.
-Much faster than Whisper for Chinese.
+Much faster than Whisper for Chinese. The cut is recognized in one pass and
+the text has no punctuation, so segment long audio with a VAD stage first.
 
 - **Device:** gpu
 - **Runtime:** `vkit docker run --tag asr <yaml>`
@@ -559,6 +623,10 @@ Much faster than Whisper for Chinese.
 
 Requires accepting the pyannote model user agreement on HuggingFace and
 setting ``HF_TOKEN`` (or passing ``hf_token`` in the config).
+
+Speakers are named ``<cut id>__SPEAKER_00`` and so on: pyannote compares
+voices only within the cut it is given, so the same number in two cuts
+does not mean the same person.
 
 - **Device:** gpu
 - **Runtime:** `vkit docker run --tag diarize <yaml>`
@@ -588,7 +656,8 @@ setting ``HF_TOKEN`` (or passing ``hf_token`` in the config).
 **Transcribe audio using Qwen3-ASR.**
 
 30 languages + 22 Chinese dialects. Set ``return_timestamps=True``
-to also get word-level timestamps (uses ForcedAligner internally).
+to also get word-level timestamps (uses ForcedAligner internally), stored
+in ``cut.custom["word_alignments"]`` in seconds from the start of the cut.
 
 - **Device:** gpu
 - **Runtime:** `vkit docker run --tag asr <yaml>`
@@ -815,10 +884,10 @@ operators (faster_whisper_asr) may deadlock.
 
 ### `whisperx_asr`
 
-**Transcribe audio with word-level alignment using whisperx.**
+**Transcribe audio using whisperx, one Supervision per segment.**
 
-If whisperx is not installed, falls back to faster-whisper at segment level
-(no word alignment). Both paths are packaged in the ASR Docker runtime.
+Falls back to faster-whisper if whisperx is not installed. Neither path
+writes word times; add a ``forced_align`` stage for those.
 
 - **Device:** gpu
 - **Runtime:** `vkit docker run --tag asr <yaml>`
@@ -915,6 +984,9 @@ normalized before comparison:
 - Punctuation is discarded
 - Text is lowercased
 This makes CER directly comparable across different ASR backends.
+
+CER ignores spaces. WER counts words separated by spaces, and every character
+of Chinese and Japanese text as one word.
 
 - **Device:** cpu
 - **Runtime:** `vkit docker run --tag slim <yaml>`
@@ -1079,10 +1151,13 @@ All conditions are AND-ed together.
 
 ### `snr_estimate`
 
-**Estimate SNR via a peak-to-RMS ratio and store it in cut.metrics["snr"].**
+**Estimate the signal-to-noise ratio in dB and store it in cut.metrics["snr"].**
 
-This is a rough proxy (not WADA-SNR or model-based) sufficient for v0.1.
-No audio is written; only the metrics dict is updated.
+Compares the energy of speech frames with the noise floor measured in the
+pauses between words. It is reference-free and needs no model. Expect a few
+dB of error, and an underestimate for clips trimmed so tightly that they
+contain no pause. Use ``dnsmos_score`` or ``utmos_score`` when you need a
+perceptual quality score.
 
 - **Device:** cpu
 - **Runtime:** `vkit docker run --tag slim <yaml>`
@@ -1148,6 +1223,9 @@ Useful for filtering synthetic/degraded audio from training data.
 
 **Synthesize conversational speech using ChatTTS.**
 
+ChatTTS normally rewrites the text before speaking it. That is off here, so
+that the audio says what the label says; ``refine_text`` turns it on.
+
 - **Device:** gpu
 - **Runtime:** `vkit docker run --tag tts <yaml>`
 - **Produces audio:** Yes
@@ -1158,6 +1236,7 @@ Useful for filtering synthetic/degraded audio from training data.
 | `temperature` | float | `0.3` |  |
 | `top_p` | float | `0.7` |  |
 | `top_k` | int | `20` |  |
+| `refine_text` | bool | `False` |  |
 
 ```yaml
 - name: my_tts_chattts
@@ -1167,6 +1246,7 @@ Useful for filtering synthetic/degraded audio from training data.
     temperature: 0.3
     top_p: 0.7
     top_k: 20
+    refine_text: false
 ```
 
 ---
@@ -1182,8 +1262,8 @@ Useful for filtering synthetic/degraded audio from training data.
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `model_id` | str | `iic/CosyVoice2-0.5B` |  |
-| `mode` | str | `sft` |  |
-| `spk_id` | str | `default` |  |
+| `mode` | Literal[zero_shot, cross_lingual, sft] | `zero_shot` |  |
+| `spk_id` | str \| None | `None` |  |
 | `reference_audio` | str \| None | `None` |  |
 | `reference_text` | str \| None | `None` |  |
 
@@ -1192,8 +1272,8 @@ Useful for filtering synthetic/degraded audio from training data.
   op: tts_cosyvoice
   args:
     model_id: iic/CosyVoice2-0.5B
-    mode: sft
-    spk_id: default
+    mode: zero_shot
+    spk_id: null
     reference_audio: null
     reference_text: null
 ```
@@ -1268,6 +1348,43 @@ Useful for filtering synthetic/degraded audio from training data.
 
 ## Output / Packing { #pack }
 
+### `pack_finetune`
+
+**Write a dataset in the layout a TTS or ASR fine-tuning project reads.**
+
+``target`` is one of f5-tts, gpt-sovits, qwen3-tts, qwen3-asr, voxcpm,
+cosyvoice, piper or ljspeech (Coqui TTS). Each cut becomes one mono WAV in
+``wavs/``, next to the project's metadata file. The log ends with the next
+command of the project's own workflow.
+
+Cuts the project would misread, such as those without text, are left out and
+counted in the log. Running again replaces the previous export.
+
+- **Device:** cpu
+- **Runtime:** `vkit docker run --tag slim <yaml>`
+- **Produces audio:** No
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `target` | Literal[f5-tts, gpt-sovits, qwen3-tts, qwen3-asr, voxcpm, cosyvoice, piper, ljspeech] | required |  |
+| `output_dir` | str \| None | `None` |  |
+| `train_dir` | str \| None | `None` |  |
+| `speaker` | str \| None | `None` |  |
+| `language` | str \| None | `None` |  |
+
+```yaml
+- name: my_pack_finetune
+  op: pack_finetune
+  args:
+    target: <Literal[f5-tts, gpt-sovits, qwen3-tts, qwen3-asr, voxcpm, cosyvoice, piper, ljspeech]>
+    output_dir: null
+    train_dir: null
+    speaker: null
+    language: null
+```
+
+---
+
 ### `pack_huggingface`
 
 **Export CutSet as a HuggingFace Dataset with audio column.**
@@ -1280,7 +1397,7 @@ Useful for filtering synthetic/degraded audio from training data.
 
 - **Device:** cpu
 - **Runtime:** `vkit docker run --tag slim <yaml>`
-- **Produces audio:** Yes
+- **Produces audio:** No
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -1299,11 +1416,14 @@ Useful for filtering synthetic/degraded audio from training data.
 
 **Write a flat JSONL manifest — one JSON object per line.**
 
-Fields: id, origin_id, start, end, duration, sample_rate,
-text, snr, gender (male/female/unknown), speaker, language.
+Fields: id, audio_filepath, offset, duration, origin_id, start, end,
+sample_rate, text, gender (male/female/unknown), speaker, language,
+plus one field per metric (snr, pitch_mean, ...).
 
-``start``/``end`` are the VAD segment boundaries in the original
-recording.  ``origin_id`` traces back to the source filename.
+``audio_filepath`` + ``offset`` + ``duration`` locate the audio and match
+the NeMo manifest convention. ``start``/``end`` are the segment
+boundaries in the original recording, and ``origin_id`` traces back to
+the source filename.
 
 - **Device:** cpu
 - **Runtime:** `vkit docker run --tag slim <yaml>`
@@ -1324,7 +1444,39 @@ recording.  ``origin_id`` traces back to the source filename.
 
 ### `pack_kaldi`
 
-**Export CutSet in Kaldi format (wav.scp, text, utt2spk, spk2utt).**
+**Export CutSet in Kaldi format (wav.scp, segments, text, utt2spk, spk2utt).**
+
+``wav.scp`` lists file names by default, which WeNet, FunASR and similar
+toolkits read in any format. Kaldi's own tools accept only 16-bit PCM WAV
+files, and VoxKitchen writes 32-bit WAV: set ``ffmpeg_pipe: true`` for them.
+
+- **Device:** cpu
+- **Runtime:** `vkit docker run --tag slim <yaml>`
+- **Produces audio:** No
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `output_dir` | str \| None | `None` |  |
+| `ffmpeg_pipe` | bool | `False` |  |
+
+```yaml
+- name: my_pack_kaldi
+  op: pack_kaldi
+  args:
+    output_dir: null
+    ffmpeg_pipe: false
+```
+
+---
+
+### `pack_lhotse`
+
+**Export CutSet as Lhotse manifests (cuts, recordings, supervisions).**
+
+The output loads with ``lhotse.load_manifest_lazy("cuts.jsonl.gz")`` and works
+in k2/icefall recipes. Metrics and custom fields become custom fields of the
+Lhotse cut, e.g. ``cut.snr``. Word alignments become the ``word`` alignment of
+the supervision they belong to.
 
 - **Device:** cpu
 - **Runtime:** `vkit docker run --tag slim <yaml>`
@@ -1335,8 +1487,8 @@ recording.  ``origin_id`` traces back to the source filename.
 | `output_dir` | str \| None | `None` |  |
 
 ```yaml
-- name: my_pack_kaldi
-  op: pack_kaldi
+- name: my_pack_lhotse
+  op: pack_lhotse
   args:
     output_dir: null
 ```
@@ -1383,9 +1535,12 @@ recording.  ``origin_id`` traces back to the source filename.
 
 **Export CutSet as WebDataset tar shards with embedded audio.**
 
+Each sample has ``audio.wav`` and ``metadata.json``. The sample key is the cut
+id with dots replaced by underscores; ``metadata.json`` has the id itself.
+
 - **Device:** cpu
 - **Runtime:** `vkit docker run --tag slim <yaml>`
-- **Produces audio:** Yes
+- **Produces audio:** No
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|

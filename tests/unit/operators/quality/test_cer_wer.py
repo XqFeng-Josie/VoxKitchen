@@ -158,3 +158,33 @@ def test_cer_wer_no_reference_skips(tmp_path: Path, make_run_context) -> None:
 
     out = next(iter(result))
     assert "cer" not in out.metrics
+
+
+@pytest.mark.parametrize(
+    ("hyp", "ref", "expected"),
+    [
+        # One wrong word in nine. Regression: normalization removed the spaces,
+        # so the sentence was a single word and any error scored 1.0.
+        (
+            "the quick brown fox jumps over a lazy dog",
+            "the quick brown fox jumps over the lazy dog",
+            1 / 9,
+        ),
+        ("Don\u2019t stop, now!", "don't stop now", 0.0),
+        # Chinese has no spaces: count characters.
+        ("今天天气很好", "今天天气真好", 1 / 6),
+        ("今 天 天 气 真 好", "今天天气真好。", 0.0),
+        ("打开 wifi 吧", "打开 WiFi 吗", 1 / 4),
+        # Vowels of Hindi and Thai are combining marks. Regression: they were dropped.
+        ("मेरी किताब यहाँ", "मेरा किताब यहाँ", 1 / 3),
+        ("ดี", "ดู", 1.0),
+    ],
+)
+def test_wer_counts_words(
+    hyp: str, ref: str, expected: float, tmp_path: Path, make_run_context
+) -> None:
+    from voxkitchen.operators.quality.cer_wer import _edit_distance, _normalized_words, _wer_tokens
+
+    ref_tokens = _wer_tokens(_normalized_words(ref))
+    hyp_tokens = _wer_tokens(_normalized_words(hyp))
+    assert _edit_distance(hyp_tokens, ref_tokens) / len(ref_tokens) == pytest.approx(expected)

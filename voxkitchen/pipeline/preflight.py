@@ -194,9 +194,9 @@ def make_contract_lookup(
     """Registry first (gets dynamic_reads); op_schemas.json fallback otherwise.
 
     Note: dynamic_reads is intentionally not carried on the schema-fallback path.
-    This is safe because the only operator that uses dynamic_reads is
-    quality_score_filter, which has no required_extras and is always importable
-    in-env, so it is always resolved via the registry path first.
+    This is safe because the operators that use dynamic_reads
+    (quality_score_filter, pack_finetune) have no required_extras: they are
+    importable in every env and always resolved via the registry path first.
     """
 
     def lookup(stage_op: str, args: dict[str, object]) -> _Contract | None:

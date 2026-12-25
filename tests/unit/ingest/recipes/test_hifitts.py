@@ -13,27 +13,33 @@ def test_hifitts_recipe_is_registered() -> None:
     assert recipe.name == "hifitts"
 
 
-def test_hifitts_parses_clean_train(mock_hifitts: Path, make_run_context) -> None:
-    """Both readers' clean-train manifests are aggregated; the missing-file
-    row is silently skipped."""
+def test_hifitts_parses_clean_train(mock_hifitts: Path, make_run_context, caplog) -> None:
+    """Both readers' clean-train manifests are aggregated; the row without
+    audio file is left out and reported."""
     recipe = get_recipe("hifitts")
     cutset = recipe.prepare(
         mock_hifitts, ["clean-train"], make_run_context("ingest", stage_index=0)
     )
-    ids = sorted(c.id for c in cutset)
-    assert ids == ["6097_moby_0001", "6097_moby_0002", "92_alice_0001", "92_alice_0002"]
+    assert sorted(c.id for c in cutset) == [
+        "nada_lily_00_haggard_0003",
+        "secretagent_01_conrad_0001",
+        "secretagent_01_conrad_0002",
+    ]
+    assert "audio file missing: 1, e.g." in caplog.text
+    assert "secretagent_01_conrad_0003.flac" in caplog.text
 
 
-def test_hifitts_speaker_and_language(mock_hifitts: Path, make_run_context) -> None:
+def test_hifitts_labels(mock_hifitts: Path, make_run_context) -> None:
+    """The reader comes from the manifest name; the rows do not have it."""
     recipe = get_recipe("hifitts")
-    cutset = recipe.prepare(
-        mock_hifitts, ["clean-train"], make_run_context("ingest", stage_index=0)
-    )
+    cutset = recipe.prepare(mock_hifitts, None, make_run_context("ingest", stage_index=0))
     by_id = {c.id: c for c in cutset}
-    assert by_id["92_alice_0001"].supervisions[0].speaker == "92"
-    assert by_id["6097_moby_0001"].supervisions[0].speaker == "6097"
-    for c in cutset:
-        assert c.supervisions[0].language == "en"
+    cut = by_id["secretagent_01_conrad_0001"]
+    assert cut.custom == {"subset": "clean-train", "reader_id": "92"}
+    assert (cut.supervisions[0].speaker, cut.supervisions[0].language) == ("92", "en")
+    assert by_id["nada_lily_00_haggard_0003"].supervisions[0].speaker == "6097"
+    other = by_id["master_girl_11_wallis_0188"]
+    assert (other.supervisions[0].speaker, other.custom["subset"]) == ("6097", "other-train")
 
 
 def test_hifitts_prefers_normalized_text(mock_hifitts: Path, make_run_context) -> None:
@@ -42,36 +48,35 @@ def test_hifitts_prefers_normalized_text(mock_hifitts: Path, make_run_context) -
         mock_hifitts, ["clean-train"], make_run_context("ingest", stage_index=0)
     )
     by_id = {c.id: c for c in cutset}
-    # 0001 has text_normalized → that wins.
-    assert by_id["92_alice_0001"].supervisions[0].text == "Hello, Alice."
+    assert by_id["secretagent_01_conrad_0001"].supervisions[0].text == "Mr. Verloc,"
     # 0002 has no text_normalized → falls back to text.
-    assert by_id["92_alice_0002"].supervisions[0].text == "goodbye alice"
-
-
-def test_hifitts_custom_carries_subset_and_reader(mock_hifitts: Path, make_run_context) -> None:
-    recipe = get_recipe("hifitts")
-    cutset = recipe.prepare(
-        mock_hifitts, ["clean-train"], make_run_context("ingest", stage_index=0)
-    )
-    by_id = {c.id: c for c in cutset}
-    assert by_id["92_alice_0001"].custom["subset"] == "clean-train"
-    assert by_id["92_alice_0001"].custom["reader_id"] == "92"
+    assert by_id["secretagent_01_conrad_0002"].supervisions[0].text == "plain text"
 
 
 def test_hifitts_dev_subset_selectable(mock_hifitts: Path, make_run_context) -> None:
     """Asking only for clean-dev yields just the dev manifest row."""
     recipe = get_recipe("hifitts")
     cutset = recipe.prepare(mock_hifitts, ["clean-dev"], make_run_context("ingest", stage_index=0))
-    ids = sorted(c.id for c in cutset)
-    assert ids == ["92_alice_dev_0001"]
+    assert [c.id for c in cutset] == ["secretagent_01_conrad_0085"]
 
 
 def test_hifitts_default_subsets(mock_hifitts: Path, make_run_context) -> None:
-    """No subset arg → all six subsets walked; only those with manifests yield cuts."""
+    """No subset arg → every subset that has a manifest."""
     recipe = get_recipe("hifitts")
     cutset = recipe.prepare(mock_hifitts, None, make_run_context("ingest", stage_index=0))
-    # 4 clean-train + 1 clean-dev = 5; other-* subsets have no manifests in fixture.
+    assert {c.custom["subset"] for c in cutset} == {"clean-train", "clean-dev", "other-train"}
     assert len(cutset) == 5
+
+
+def test_hifitts_unusable_manifest_rows_are_reported(
+    mock_hifitts: Path, make_run_context, caplog
+) -> None:
+    manifest = mock_hifitts / "hi_fi_tts_v0" / "92_manifest_clean_dev.json"
+    manifest.write_text(manifest.read_text() + '{"text": "no path"}\n{"audio_filep\n')
+    recipe = get_recipe("hifitts")
+    cutset = recipe.prepare(mock_hifitts, ["clean-dev"], make_run_context("ingest", stage_index=0))
+    assert len(cutset) == 1
+    assert "unusable manifest row: 2" in caplog.text
 
 
 def test_hifitts_unknown_subset_raises(mock_hifitts: Path, make_run_context) -> None:

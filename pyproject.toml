@@ -52,6 +52,13 @@ dependencies = [
     "numpy>=1.24",
     "ffmpeg-python>=0.2",
     "pyloudnorm>=0.1",
+    # resample falls back to scipy when torchaudio is absent.
+    "scipy>=1.11",
+    # Drop-in fork of webrtcvad (same import name) that ships binary wheels,
+    # so the default VAD needs neither torch nor a C compiler.
+    "webrtcvad-wheels>=2.0.14",
+    # Pipeline report (report.html).
+    "jinja2>=3.1",
     # Needed by the parent env's `vkit validate` to check operator args
     # against op_schemas.json when the operator class itself lives in
     # another env and cannot be imported here.
@@ -60,7 +67,7 @@ dependencies = [
 
 [project.optional-dependencies]
 audio = ["torch>=2.1", "torchaudio>=2.1"]
-segment = ["webrtcvad>=2.0", "librosa>=0.10", "torchaudio>=2.1"]
+segment = ["silero-vad>=5.1", "librosa>=0.10", "torchaudio>=2.1"]
 quality = ["simhash>=2.1"]
 pack = ["datasets>=2.16", "webdataset>=0.2", "pyarrow>=14"]
 asr = ["faster-whisper>=1.0"]
@@ -77,7 +84,8 @@ dnsmos = [
     # actually usable. Tested with onnxruntime 1.17+.
     "onnxruntime>=1.17,<2",
 ]
-funasr = ["funasr>=1.0"]
+# funasr and deepfilternet import torch but do not declare it.
+funasr = ["funasr>=1.0", "torch>=2.1", "torchaudio>=2.1"]
 # `wenet`, `speaker` (wespeaker), and `tts-fish-speech` (fish-speech) are
 # installed from git inside the Docker images via dedicated RUN lines in
 # `docker/Dockerfile`. They are intentionally NOT declared here as optional
@@ -88,34 +96,36 @@ funasr = ["funasr>=1.0"]
 diarize = ["pyannote.audio>=3.1,<4.0"]  # pyannote 4.0 requires torch>=2.8
 classify = ["speechbrain>=1.0"]
 gender = ["inaSpeechSegmenter>=0.2"]
-enhance = ["deepfilternet>=0.5"]
+enhance = ["deepfilternet>=0.5", "torch>=2.1", "torchaudio>=2.1"]
 align = ["qwen-asr>=0.0.6"]
 codec = ["encodec>=0.1", "descript-audio-codec>=1.0"]
 tts-kokoro = ["kokoro>=0.7", "soundfile>=0.12", "misaki[zh,ja,ko,vi]>=0.5"]
 tts-chattts = ["ChatTTS>=0.2"]
 tts-cosyvoice = ["modelscope>=1.0"]
-viz = ["jinja2>=3.1", "plotly>=5.18"]
+viz = ["plotly>=5.18"]
 viz-panel = ["gradio>=4.12"]
 # Test tooling + the core-cluster dependency groups CI installs. This is the
 # single-cluster subset that resolves cleanly; for ASR/TTS/diarize
 # development, add the relevant cluster groups on top of [dev].
 dev = [
-    "voxkitchen[audio,segment,quality,pack,pitch,dnsmos,classify,enhance,viz]",
-    # numba (pulled in by librosa via the segment extra) supports numpy<=2.2.
-    # Cap it here so a fresh `pip install -e .[dev]` stays importable. The core
-    # numpy>=1.24 dependency intentionally keeps no upper bound for the
-    # fish-speech runtime, which is not part of this dev cluster.
-    "numpy<2.3",
+    # [enhance] is left out on purpose: deepfilternet pins numpy<2, which breaks
+    # current pyarrow, and has no wheels for Python 3.12+ (it needs Rust).
+    # extras-ci covers it.
+    "voxkitchen[audio,segment,quality,pack,pitch,dnsmos,classify,viz]",
+    "lhotse>=1.24",  # reads back what pack_lhotse writes
     "pytest>=7.4",
     "pytest-cov>=4.1",
-    "ruff>=0.4",
-    "mypy>=1.8",
+    # Pinned to one minor series: new releases change formatting and checks,
+    # which turns CI red without any change in this repo.
+    "ruff>=0.15.15,<0.16",
+    "mypy>=1.8,<3",
     "pre-commit>=3.6",
-    "scipy>=1.11",
 ]
 
 [project.scripts]
 vkit = "voxkitchen.cli.main:app"
+# Same CLI under the package name, so `uvx voxkitchen demo` works.
+voxkitchen = "voxkitchen.cli.main:app"
 
 [project.urls]
 Homepage = "https://github.com/XqFeng-Josie/VoxKitchen"
@@ -136,7 +146,9 @@ fallback-version = "0.0.0.dev0"
 # produced by the publish workflow's manual TestPyPI dispatch (e.g.
 # `0.2.1.dev5+g4625abbcb`) fail upload with HTTP 400. Tag-triggered builds
 # already produce clean versions like `0.3.0` and were never affected.
-raw-options = { fallback_version = "0.0.0.dev0", local_scheme = "no-local-version", tag_regex = "^(?:v)?(?P<version>[0-9]+(?:\\.[0-9]+)+)$" }
+# `dist_name` makes SETUPTOOLS_SCM_PRETEND_VERSION_FOR_VOXKITCHEN work. Without it
+# the variable is ignored and Docker images report themselves as 0.0.0.dev0.
+raw-options = { dist_name = "voxkitchen", fallback_version = "0.0.0.dev0", local_scheme = "no-local-version", tag_regex = "^(?:v)?(?P<version>[0-9]+(?:\\.[0-9]+)+)$" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["voxkitchen"]
@@ -145,6 +157,9 @@ packages = ["voxkitchen"]
 # up automatically by hatchling — no force-include needed. Adding one for
 # `voxkitchen/templates/pipelines` caused the .yaml files to appear twice in
 # the wheel and produced "Duplicate name" warnings at build time.
+# The demo recording is the exception: it lives in examples/, outside the package.
+[tool.hatch.build.targets.wheel.force-include]
+"examples/demo_data/demo1.opus" = "voxkitchen/quickstart/demo1.opus"
 
 [tool.hatch.build.hooks.vcs]
 version-file = "voxkitchen/_version.py"
@@ -153,7 +168,8 @@ version-file = "voxkitchen/_version.py"
 line-length = 100
 target-version = "py310"
 src = ["voxkitchen", "tests"]
-extend-exclude = ["voxkitchen/_version.py"]
+# Newer ruff versions also format code blocks in Markdown; docs are hand-wrapped.
+extend-exclude = ["voxkitchen/_version.py", "*.md"]
 
 [tool.ruff.lint]
 select = [
@@ -181,7 +197,7 @@ warn_unused_ignores = false  # optional deps may or may not be installed
 files = ["voxkitchen", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["soundfile.*", "yaml.*", "ffmpeg.*", "pyloudnorm.*", "torch.*", "torchaudio.*", "scipy.*", "librosa.*", "webrtcvad.*", "simhash.*", "datasets.*", "webdataset.*", "pyarrow.*", "faster_whisper.*", "pyannote.*", "speechbrain.*", "whisperx.*", "jinja2.*", "plotly.*", "gradio.*", "funasr.*", "wenet.*", "inaSpeechSegmenter.*", "wespeaker.*", "qwen_asr.*", "df.*", "ctc_forced_aligner.*", "tqdm.*", "encodec.*", "dac.*", "kokoro.*", "ChatTTS.*", "cosyvoice.*", "modelscope.*", "fish_speech.*", "huggingface_hub.*", "speechmos.*", "pyworld.*", "whisper.*", "jsonschema.*"]
+module = ["silero_vad.*", "soundfile.*", "yaml.*", "ffmpeg.*", "pyloudnorm.*", "torch.*", "torchaudio.*", "scipy.*", "librosa.*", "webrtcvad.*", "simhash.*", "datasets.*", "webdataset.*", "pyarrow.*", "faster_whisper.*", "ctranslate2.*", "pyannote.*", "speechbrain.*", "whisperx.*", "jinja2.*", "plotly.*", "gradio.*", "funasr.*", "wenet.*", "inaSpeechSegmenter.*", "wespeaker.*", "qwen_asr.*", "df.*", "ctc_forced_aligner.*", "tqdm.*", "encodec.*", "dac.*", "kokoro.*", "ChatTTS.*", "cosyvoice.*", "modelscope.*", "fish_speech.*", "huggingface_hub.*", "speechmos.*", "pyworld.*", "whisper.*", "jsonschema.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

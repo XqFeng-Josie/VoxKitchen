@@ -26,11 +26,11 @@ from __future__ import annotations
 import re
 from typing import ClassVar
 
+from voxkitchen.operators.annotate._common import load_mono
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.supervision import Supervision
-from voxkitchen.utils.audio import load_audio_for_cut
 from voxkitchen.utils.language import normalize_language as _normalize_language
 
 _SENSEVOICE_TAG_RE = re.compile(r"<\|([^|]*)\|>")
@@ -152,9 +152,8 @@ class SenseVoiceAsrOperator(Operator):
         assert isinstance(self.config, SenseVoiceAsrConfig)
         out = []
         for cut in cuts:
-            audio, _sr = load_audio_for_cut(cut)
-            if audio.ndim == 2:
-                audio = audio[:, 0]
+            # FunASR takes bare samples and assumes 16 kHz
+            audio, _sr = load_mono(cut, 16000)
 
             result = self._model.generate(
                 input=audio,

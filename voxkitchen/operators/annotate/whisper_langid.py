@@ -15,6 +15,7 @@ from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.supervision import Supervision
 from voxkitchen.utils.audio import load_audio_for_cut
+from voxkitchen.utils.gpu import cuda_available
 from voxkitchen.utils.language import normalize_language
 
 
@@ -67,11 +68,10 @@ class WhisperLangidOperator(Operator):
             self._backend = "openai"
 
     def _setup_faster_whisper(self) -> None:
-        import torch
         from faster_whisper import WhisperModel
 
         assert isinstance(self.config, WhisperLangidConfig)
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = "cuda" if cuda_available() else "cpu"
         compute_type = "float16" if device == "cuda" else "int8"
         self._fw_model = WhisperModel(self.config.model, device=device, compute_type=compute_type)
 

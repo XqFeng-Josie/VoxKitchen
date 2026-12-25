@@ -32,6 +32,7 @@ Design notes:
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -48,6 +49,8 @@ DEFAULT_TAG = "latest"
 DEFAULT_DOWNLOAD_TAG = "slim"
 DOCKER_WORK_DIR_ENV = "VKIT_DOCKER_WORK_DIR"
 DOCKER_WORK_DIR_DEFAULT = ".docker"
+# The slim target is CPU-only and does not need the CUDA base image.
+SLIM_BASE_IMAGE = "python:3.11-slim-bookworm"
 
 
 docker_app = typer.Typer(
@@ -151,6 +154,15 @@ def _output_mount_flags() -> list[str]:
     return ["-v", f"{output_dir}:/app/output"]
 
 
+def _host_paths_flag() -> list[str]:
+    """Tell operators where the writable mounts are on the host.
+
+    ``pack_finetune`` writes absolute paths, which are read outside the container.
+    """
+    paths = {f"/app/{name}": str(Path.cwd() / name) for name in ("work", "output")}
+    return ["-e", f"VKIT_HOST_PATHS={json.dumps(paths)}"]
+
+
 def _pipeline_mount(pipeline_arg: str) -> tuple[list[str], str]:
     """If ``pipeline_arg`` refers to a host file, bind-mount it at its
     absolute path inside the container. Return (extra_mount_flags,
@@ -214,14 +226,16 @@ def _docker_work_dir() -> Path:
 def _docker_build_env() -> dict[str, str]:
     """Environment for local image builds.
 
-    These variables move Docker CLI temp files, Buildx metadata, and client
-    config into a project-local workspace. Docker image layers are still stored
-    by the Docker daemon's ``data-root`` (often ``/var/lib/docker``).
+    These variables move Docker CLI temp files and Buildx metadata into a
+    project-local workspace. Docker image layers are still stored by the Docker
+    daemon's ``data-root`` (often ``/var/lib/docker``).
+
+    ``DOCKER_CONFIG`` is deliberately left alone: it holds registry logins, which
+    must not live inside a directory that is also the build context.
     """
     env = os.environ.copy()
     work_dir = _docker_work_dir()
     defaults = {
-        "DOCKER_CONFIG": work_dir / "config",
         "TMPDIR": work_dir / "tmp",
         "BUILDX_CONFIG": work_dir / "buildx",
         "XDG_CACHE_HOME": work_dir / "cache",
@@ -268,7 +282,14 @@ def run_cmd(
         None, "--num-workers", help="Override pipeline CPU worker count."
     ),
     work_dir: str | None = typer.Option(None, "--work-dir", help="Override pipeline work_dir."),
-    resume_from: str | None = typer.Option(None, "--resume-from", help="Resume from this stage."),
+    resume: bool = typer.Option(
+        False, "--resume", help="Continue this pipeline's most recent run instead of a new one."
+    ),
+    resume_from: str | None = typer.Option(
+        None,
+        "--resume-from",
+        help="Re-run this stage and everything after it, in the most recent run.",
+    ),
     stop_at: str | None = typer.Option(None, "--stop-at", help="Stop after this stage."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Validate only, do not execute."),
     no_preflight: bool = typer.Option(
@@ -317,6 +338,7 @@ def run_cmd(
         num_gpus=num_gpus,
         num_workers=num_workers,
         work_dir=work_dir,
+        resume=resume,
         resume_from=resume_from,
         stop_at=stop_at,
         dry_run=dry_run,
@@ -328,6 +350,7 @@ def run_cmd(
         "run",
         *_common_run_flags(),
         *_output_mount_flags(),
+        *_host_paths_flag(),
         *_gpu_flags(gpus),  # type: ignore[arg-type]
         *_env_file_flag(env_file),
         *mount_flags,
@@ -345,6 +368,7 @@ def _run_command_args(
     num_gpus: int | None,
     num_workers: int | None,
     work_dir: str | None,
+    resume: bool,
     resume_from: str | None,
     stop_at: str | None,
     dry_run: bool,
@@ -359,6 +383,8 @@ def _run_command_args(
         args += ["--num-workers", str(num_workers)]
     if work_dir is not None:
         args += ["--work-dir", work_dir]
+    if resume:
+        args.append("--resume")
     if resume_from is not None:
         args += ["--resume-from", resume_from]
     if stop_at is not None:
@@ -446,7 +472,7 @@ def build_cmd(
     hf_token: bool = typer.Option(
         True,
         "--hf-token/--no-hf-token",
-        help="Pass HF_TOKEN from ./.env as a build arg (so pyannote is baked in).",
+        help="Pass HF_TOKEN from ./.env as a build secret (so pyannote is baked in).",
     ),
     extra: list[str] = typer.Argument(
         None, help="Additional flags passed to `docker build` (use `--` first)."
@@ -456,11 +482,16 @@ def build_cmd(
     _require_docker()
     final_tag = tag or f"voxkitchen:{target}"
 
+    build_env = _docker_build_env()
     build_args: list[str] = []
+    if target == "slim":
+        build_args += ["--build-arg", f"BASE_IMAGE={SLIM_BASE_IMAGE}"]
     if hf_token:
         token = _read_hf_token_from_env()
         if token:
-            build_args += ["--build-arg", f"HF_TOKEN={token}"]
+            # A secret, not a build arg: build args end up in the image history.
+            build_env["HF_TOKEN"] = token
+            build_args += ["--secret", "id=hf_token,env=HF_TOKEN"]
             rprint(
                 "[dim][vkit docker build] using HF_TOKEN from .env "
                 "(pyannote model baked into image)[/dim]"
@@ -479,8 +510,7 @@ def build_cmd(
         *(extra or []),
         ".",
     ]
-    build_env = _docker_build_env()
-    rprint(f"[dim][vkit docker build] Docker client temp/config dir: {_docker_work_dir()}[/dim]")
+    rprint(f"[dim][vkit docker build] Docker client temp dir: {_docker_work_dir()}[/dim]")
     _run_and_exit(cmd, env=build_env)
 
 

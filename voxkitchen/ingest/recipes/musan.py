@@ -36,16 +36,12 @@ operators (and `vkit inspect cuts`) can filter:
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from voxkitchen.ingest.recipes import register_recipe
-from voxkitchen.ingest.recipes.base import Recipe
-from voxkitchen.schema.cut import Cut
+from voxkitchen.ingest.recipes.base import CutCollector, Recipe, find_files
 from voxkitchen.schema.cutset import CutSet
-from voxkitchen.schema.provenance import Provenance
-from voxkitchen.utils.audio import recording_from_file
 
 if TYPE_CHECKING:
     from voxkitchen.pipeline.context import RunContext
@@ -68,53 +64,22 @@ class MusanRecipe(Recipe):
     }
 
     def prepare(self, root: Path, subsets: list[str] | None, ctx: RunContext) -> CutSet:
-        # Tarball extracts to <root>/musan/. Tolerate both "user pointed at
-        # the parent" and "user pointed at the extracted musan/ directory".
-        ds_dir = root / "musan"
-        effective_root = ds_dir if ds_dir.is_dir() else root
-
-        # subsets are top-level category names; default is all three.
-        target = subsets if subsets else list(_CATEGORIES)
-        for s in target:
-            if s not in _CATEGORIES:
-                raise ValueError(
-                    f"unknown MUSAN subset {s!r}; valid values are {list(_CATEGORIES)}"
+        corpus = self._corpus_dir(root, "musan")
+        # Subsets are the top-level categories. A user may have extracted only
+        # the ``noise`` subtree, so without a request take what is there.
+        found = [c for c in _CATEGORIES if (corpus / c).is_dir()]
+        cuts = CutCollector(self.name, ctx)
+        for category in self._pick_subsets(subsets, known=_CATEGORIES, found=found, where=corpus):
+            for wav in find_files(corpus / category, "*.wav"):
+                cuts.add(
+                    wav.stem,  # e.g. noise-free-sound-0000: names carry both categories
+                    wav,
+                    custom={
+                        "musan_category": category,
+                        "musan_subcategory": wav.parent.name,  # free-sound, fma, librivox, …
+                    },
                 )
-
-        cuts: list[Cut] = []
-        for category in target:
-            cat_dir = effective_root / category
-            if not cat_dir.is_dir():
-                # Tolerate partial extracts — a user might fetch only the
-                # ``noise`` subtree for a noise-augmentation pipeline.
-                continue
-            for wav in sorted(cat_dir.rglob("*.wav")):
-                subcategory = wav.parent.name  # free-sound, fma, librivox, …
-                utt_id = wav.stem
-                rec = recording_from_file(wav, recording_id=utt_id)
-                cuts.append(
-                    Cut(
-                        id=utt_id,
-                        recording_id=rec.id,
-                        start=0.0,
-                        duration=rec.duration,
-                        recording=rec,
-                        # MUSAN audio is intentionally non-transcribed.
-                        supervisions=[],
-                        provenance=Provenance(
-                            source_cut_id=None,
-                            generated_by="musan_recipe@1",
-                            stage_name=ctx.stage_name,
-                            created_at=datetime.now(timezone.utc),
-                            pipeline_run_id=ctx.pipeline_run_id,
-                        ),
-                        custom={
-                            "musan_category": category,
-                            "musan_subcategory": subcategory,
-                        },
-                    )
-                )
-        return CutSet(cuts)
+        return cuts.finish(corpus)
 
 
 register_recipe(MusanRecipe())

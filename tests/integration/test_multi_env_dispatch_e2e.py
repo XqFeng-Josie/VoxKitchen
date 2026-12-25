@@ -1,7 +1,7 @@
 """End-to-end verification of the multi-env subprocess dispatch.
 
 There is no Docker in CI, so we fake the "another env" by creating a
-sandbox directory ``<tmp>/envs/sandbox/bin/python`` that symlinks to
+sandbox directory ``<tmp>/envs/sandbox/bin/python`` that runs
 ``sys.executable``. Combined with an ``op_env_map.json`` pinning a chosen
 operator to the ``sandbox`` env, this exercises the full cross-env code
 path:
@@ -30,13 +30,14 @@ from voxkitchen.pipeline.runner import run_pipeline
 from voxkitchen.runtime import env_resolver
 from voxkitchen.schema.cutset import CutSet
 
+from tests.fake_env import install_fake_python
+
 
 def _prepare_fake_sandbox(tmp_path: Path, op_name: str) -> tuple[Path, Path]:
     """Write the fake envs layout + op_env_map.json. Return (envs_dir, map_path)."""
     envs_dir = tmp_path / "envs"
     bin_dir = envs_dir / "sandbox" / "bin"
-    bin_dir.mkdir(parents=True)
-    (bin_dir / "python").symlink_to(sys.executable)
+    install_fake_python(bin_dir)
 
     map_path = tmp_path / "op_env_map.json"
     # Leave every other operator unmapped; resolve_env() falls back to

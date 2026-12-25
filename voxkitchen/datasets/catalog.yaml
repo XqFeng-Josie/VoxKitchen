@@ -100,11 +100,11 @@ entries:
     name: CN-Celeb
     task: [speaker]
     languages: [zh]
-    hours: 1200
+    hours: 274
     license: see source terms
     domain: celebrity speech (in-the-wild)
     summary: >
-      1,200-hour multi-genre Mandarin speaker recognition corpus spanning
+      274-hour multi-genre Mandarin speaker recognition corpus spanning
       11 real-world scenarios collected from Chinese celebrities.
     recommendation: >
       The primary benchmark for Mandarin speaker verification and
@@ -133,6 +133,10 @@ entries:
       hours; smaller languages may have only a few hours. Download a specific
       version/language snapshot for reproducibility.
     homepage: https://commonvoice.mozilla.org/en/datasets
+    notes: >
+      Since October 2025 releases are only available from Mozilla Data
+      Collective. An archive holds one language and unpacks to
+      cv-corpus-<version>/<language>; that directory is the root.
     recipe: commonvoice
     recommended_pipeline: voxkitchen/templates/pipelines/asr-training-data.yaml
 

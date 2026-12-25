@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+import glob
 import json
+import re
 from pathlib import Path
 
 import typer
 from rich import print as rprint
+from rich.markup import escape
 from rich.table import Table
 
-from voxkitchen.cli.hints import warn_if_unmanaged_runtime
-from voxkitchen.pipeline.checkpoint import stage_dir_name
+from voxkitchen.cli.hints import local_requirements_report, recommend_docker_tag
+from voxkitchen.pipeline.checkpoint import (
+    load_run_snapshot,
+    stage_dir_name,
+    stage_fingerprints,
+)
 from voxkitchen.pipeline.loader import PipelineLoadError, load_pipeline_spec
 from voxkitchen.pipeline.runner import StageFailedError, run_pipeline
 from voxkitchen.pipeline.spec import PipelineSpec
@@ -20,7 +27,7 @@ def _print_dry_run(
     spec: PipelineSpec, *, pipeline_path: Path | None = None, preflight: bool = True
 ) -> bool:
     """Validate the pipeline and print a stage summary. Returns True if valid."""
-    from voxkitchen.cli.hints import format_recommended_image_hint, recommend_docker_tag
+    from voxkitchen.cli.hints import format_recommended_image_hint
     from voxkitchen.cli.validate import validate_stage_args
     from voxkitchen.runtime.schemas import load_op_schemas
 
@@ -145,6 +152,41 @@ def _contains_audio_files(root: Path, *, recursive: bool) -> bool:
     return any(p.is_file() and p.suffix.lower() in AUDIO_EXTENSIONS for p in paths)
 
 
+_RUN_ID_SENTINEL = "run-VKIT-RUN-ID"
+
+
+def find_latest_run_id(pipeline: Path) -> str | None:
+    """Return the run id of this pipeline's most recent run, or None.
+
+    Only meaningful when ``work_dir`` contains ``${run_id}``. With a fixed
+    ``work_dir`` every run already shares one directory, and None is returned.
+
+    Other pipelines may write to the same place, so a run only counts if it has
+    this pipeline's name, ingest and first stage. Without those there would be
+    nothing to reuse, only another pipeline's results to overwrite.
+    """
+    spec = load_pipeline_spec(pipeline, run_id=_RUN_ID_SENTINEL)
+    template = spec.work_dir
+    if _RUN_ID_SENTINEL not in template:
+        return None
+    pattern = re.compile(re.escape(template).replace(re.escape(_RUN_ID_SENTINEL), "(run-[^/]+)"))
+    run_ids = [
+        match.group(1)
+        for path in glob.glob(glob.escape(template).replace(_RUN_ID_SENTINEL, "run-*"))
+        if (match := pattern.fullmatch(path)) and _is_run_of(spec, Path(path))
+    ]
+    return max(run_ids, default=None)  # ids start with a timestamp
+
+
+def _is_run_of(spec: PipelineSpec, work_dir: Path) -> bool:
+    previous = load_run_snapshot(work_dir)
+    return (
+        previous is not None
+        and previous.name == spec.name
+        and stage_fingerprints(previous)[0] == stage_fingerprints(spec)[0]
+    )
+
+
 def run_command(
     pipeline: Path,
     num_gpus: int | None = None,
@@ -155,11 +197,10 @@ def run_command(
     dry_run: bool = False,
     keep_intermediates: bool = False,
     no_preflight: bool = False,
+    resume: bool = False,
 ) -> None:
     """Execute a pipeline."""
     import logging
-
-    warn_if_unmanaged_runtime(command="run", recommended="vkit docker run <yaml>")
 
     logging.basicConfig(
         format="%(asctime)s  %(message)s",
@@ -168,7 +209,12 @@ def run_command(
     )
 
     try:
-        spec = load_pipeline_spec(pipeline)
+        run_id = None
+        if (resume or resume_from is not None) and work_dir is None:
+            run_id = find_latest_run_id(pipeline)
+        spec = load_pipeline_spec(pipeline, run_id=run_id)
+        if resume and run_id is None and spec.run_id and spec.run_id in spec.work_dir:
+            rprint("[yellow]no earlier run of this pipeline found, starting a new one[/yellow]")
     except PipelineLoadError as exc:
         rprint(f"[red]error loading pipeline:[/red] {exc}")
         raise typer.Exit(code=1) from exc
@@ -187,6 +233,12 @@ def run_command(
 
     # Fail fast on broken stage chains BEFORE spinning up models / the executor.
     if not no_preflight:
+        op_names = [s.op for s in spec.stages]
+        missing = local_requirements_report(op_names, str(pipeline), _docker_tag_for(spec))
+        if missing:
+            rprint(f"[red]error:[/red] {escape(missing)}")
+            raise typer.Exit(code=1)
+
         from typing import cast
 
         from voxkitchen.pipeline.preflight import make_contract_lookup, preflight_spec
@@ -216,10 +268,34 @@ def run_command(
         # Exit code 1 = runtime failure (file missing, model error, bad data).
         # Code 2 across the rest of the CLI is reserved for "invocation is
         # malformed" (unknown flag, missing docker, unknown category).
-        rprint(f"[red]stage failed:[/red] {exc}")
+        rprint(f"[red]stage failed:[/red] {escape(str(exc))}")
+        _print_resume_hint(spec)
         raise typer.Exit(code=1) from exc
+    except KeyboardInterrupt:
+        rprint("[yellow]interrupted[/yellow]")
+        _print_resume_hint(spec)
+        raise typer.Exit(code=130) from None
 
     _print_completion(spec, stop_at=stop_at)
+
+
+def _docker_tag_for(spec: PipelineSpec) -> str:
+    """Smallest published image that contains every operator of ``spec``."""
+    from voxkitchen.operators.registry import UnknownOperatorError, get_operator
+
+    extras: list[list[str]] = []
+    for stage in spec.stages:
+        try:
+            extras.append(list(get_operator(stage.op).required_extras))
+        except UnknownOperatorError:
+            return "latest"
+    return recommend_docker_tag(extras)
+
+
+def _print_resume_hint(spec: PipelineSpec) -> None:
+    rprint(f"  completed stages are kept in {spec.work_dir}")
+    flag = " with --resume" if spec.run_id and spec.run_id in spec.work_dir else ""
+    rprint(f"  run the same command again{flag} to continue from there")
 
 
 def _read_stage_stats(stage_dir: Path) -> dict[str, object] | None:

@@ -12,11 +12,11 @@ from __future__ import annotations
 
 from typing import ClassVar
 
+from voxkitchen.operators.annotate._common import load_mono
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.operators.registry import register_operator
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.supervision import Supervision
-from voxkitchen.utils.audio import load_audio_for_cut
 from voxkitchen.utils.language import normalize_language
 
 
@@ -29,9 +29,8 @@ class ParaformerAsrConfig(OperatorConfig):
 class ParaformerAsrOperator(Operator):
     """Transcribe audio using Paraformer (FunASR).
 
-    The default model includes built-in VAD and punctuation restoration,
-    making it suitable for long-form audio without pre-segmentation.
-    Much faster than Whisper for Chinese.
+    Much faster than Whisper for Chinese. The cut is recognized in one pass and
+    the text has no punctuation, so segment long audio with a VAD stage first.
     """
 
     name = "paraformer_asr"
@@ -59,9 +58,8 @@ class ParaformerAsrOperator(Operator):
         assert isinstance(self.config, ParaformerAsrConfig)
         out = []
         for cut in cuts:
-            audio, _sr = load_audio_for_cut(cut)
-            if audio.ndim == 2:
-                audio = audio[:, 0]
+            # FunASR takes bare samples and assumes 16 kHz
+            audio, _sr = load_mono(cut, 16000)
 
             result = self._model.generate(
                 input=audio,
@@ -75,7 +73,8 @@ class ParaformerAsrOperator(Operator):
                     text = item.get("text", "") if isinstance(item, dict) else str(item)
                     text = text.strip()
                     if text:
-                        # Paraformer with VAD returns timestamps per sentence
+                        # One [start_ms, end_ms] per token, counted from the
+                        # start of the audio we passed, i.e. from cut.start.
                         timestamp = item.get("timestamp", []) if isinstance(item, dict) else []
                         if timestamp and len(timestamp) >= 2:
                             start_ms = timestamp[0][0] if isinstance(timestamp[0], list) else 0
@@ -84,7 +83,7 @@ class ParaformerAsrOperator(Operator):
                                 if isinstance(timestamp[-1], list)
                                 else int(cut.duration * 1000)
                             )
-                            seg_start = start_ms / 1000.0
+                            seg_start = cut.start + start_ms / 1000.0
                             seg_dur = (end_ms - start_ms) / 1000.0
                         else:
                             seg_start = cut.start

@@ -60,7 +60,7 @@ def test_musan_emits_no_supervisions(mock_musan: Path, make_run_context) -> None
 def test_musan_unknown_subset_raises(mock_musan: Path, make_run_context) -> None:
     """A typo in the subset name fails fast with a list of valid options."""
     recipe = get_recipe("musan")
-    with pytest.raises(ValueError, match="unknown MUSAN subset"):
+    with pytest.raises(ValueError, match="unknown subset"):
         recipe.prepare(mock_musan, ["NOT_A_CATEGORY"], make_run_context("ingest", stage_index=0))
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from voxkitchen.ingest.recipes import get_recipe
 
 
@@ -60,16 +61,17 @@ def test_aishell3_gender_from_spk_info(mock_aishell3: Path, make_run_context) ->
     assert by_id["SSB00090001"].supervisions[0].gender == "f"  # "female" → "f"
 
 
-def test_aishell3_missing_subset_is_tolerated(mock_aishell3: Path, make_run_context) -> None:
-    """A requested subset that isn't on disk is silently skipped, not raised.
-
-    AISHELL-3 partial extractions (just `train/` or just `test/`) are
-    common; aborting on the missing half would block legitimate runs.
-    """
+def test_aishell3_parses_what_is_there_by_default(mock_aishell3: Path, make_run_context) -> None:
+    """The fixture has no ``test/``; without a request that is not an error."""
     recipe = get_recipe("aishell3")
-    # `test/` was never created by the fixture.
-    cutset = recipe.prepare(
-        mock_aishell3, ["train", "test"], make_run_context("ingest", stage_index=0)
-    )
-    # Still parses the train cuts.
+    cutset = recipe.prepare(mock_aishell3, None, make_run_context("ingest", stage_index=0))
+    assert len(cutset) == 3
+
+
+def test_aishell3_accepts_a_wrapper_directory(
+    mock_aishell3: Path, tmp_path_factory: pytest.TempPathFactory, make_run_context
+) -> None:
+    root = tmp_path_factory.mktemp("wrapped")
+    (root / "data_aishell3").symlink_to(mock_aishell3, target_is_directory=True)
+    cutset = get_recipe("aishell3").prepare(root, None, make_run_context("ingest", stage_index=0))
     assert len(cutset) == 3

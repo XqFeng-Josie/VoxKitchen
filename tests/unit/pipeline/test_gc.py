@@ -93,18 +93,26 @@ def test_gc_plan_empty_for_pipeline_without_materializers() -> None:
 
 def test_gc_plan_maps_materializer_to_last_consumer() -> None:
     _register_ops()
-    spec = _spec("materialize", "audio_reader", "metric_only")
+    spec = _spec("materialize", "audio_reader", "materialize", "metric_only")
     plan = compute_gc_plan(spec)
-    # materialize @ index 0 is consumed by audio_reader @ index 1
-    assert plan.last_consumer == {0: 1}
+    # s0 is last read by s2, which re-materializes the audio
+    assert plan.last_consumer == {0: 2}
+
+
+def test_gc_plan_keeps_audio_the_final_manifest_points_at() -> None:
+    """Regression: `... → pack_jsonl` pipelines finished with a manifest whose
+    audio files had all been deleted."""
+    _register_ops()
+    spec = _spec("materialize", "audio_reader", "metric_only")
+    assert compute_gc_plan(spec).last_consumer == {}
 
 
 def test_gc_plan_for_consecutive_materializers() -> None:
     _register_ops()
     spec = _spec("materialize", "materialize", "audio_reader")
     plan = compute_gc_plan(spec)
-    # s0 is consumed by s1 (materialize reads audio); s1 is consumed by s2
-    assert plan.last_consumer == {0: 1, 1: 2}
+    # s0 is consumed by s1 (materialize reads audio); s1 holds the final audio
+    assert plan.last_consumer == {0: 1}
 
 
 def test_gc_plan_final_pack_stage_is_excluded_from_gc() -> None:
@@ -125,7 +133,7 @@ def test_gc_plan_materializer_with_no_downstream_consumer_has_no_entry() -> None
 
 def test_run_gc_moves_derived_to_trash(tmp_path: Path) -> None:
     _register_ops()
-    spec = _spec("materialize", "audio_reader")
+    spec = _spec("materialize", "materialize")
     plan = compute_gc_plan(spec)
     stage_names = [s.name for s in spec.stages]
 

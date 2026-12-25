@@ -28,6 +28,7 @@ class PackManifestOperator(Operator):
     device = "cpu"
     produces_audio = False
     reads_audio_bytes = False
+    exports_audio_paths = True
     optional_reads: ClassVar[list[str]] = ["supervisions.text"]
 
     def process(self, cuts: CutSet) -> CutSet:

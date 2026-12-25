@@ -1,75 +1,131 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>VoxKitchen Report: {{ pipeline_name }}</title>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 1200px; margin: 0 auto; padding: 20px; color: #333; }
-        h1 { border-bottom: 2px solid #2563eb; padding-bottom: 8px; }
-        .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin: 16px 0; }
-        table { border-collapse: collapse; width: 100%; }
-        th, td { border: 1px solid #e5e7eb; padding: 8px 12px; text-align: left; }
-        th { background: #f9fafb; font-weight: 600; }
-        .ok { color: #16a34a; }
-        .incomplete { color: #dc2626; }
-        .meta { color: #6b7280; font-size: 0.9em; }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoxKitchen Report: {{ pipeline_name }}</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: #f7f7f7; --surface: #ffffff; --ink: #191919; --muted: #666666;
+    --line: #e3e3e3; --series: #257de0; --ok: #008a17; --bad: #c62f30;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #111111; --surface: #191919; --ink: #efefef; --muted: #9c9c9c;
+      --line: #333333; --series: #338ced; --ok: #0aac23; --bad: #eb6263;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 32px 0 4px; }
+  .meta { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 20px; }
+  .tile b { display: block; font-size: 26px; font-weight: 600; line-height: 1.2; }
+  .tile span { color: var(--muted); font-size: 13px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th { color: var(--muted); font-size: 13px; font-weight: 500; }
+  tr:last-child td { border-bottom: 0; }
+  .num { text-align: right; }
+  .ok { color: var(--ok); } .incomplete, .missing, .failed { color: var(--bad); }
+  .charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+  .charts h3 { font-size: 14px; font-weight: 500; margin: 0 0 6px; }
+  svg { display: block; width: 100%; height: auto; }
+  .mark { fill: var(--series); } .hit { fill: transparent; } .bar:hover .mark { opacity: .75; }
+  .grid, .axis { stroke: var(--line); } .tick { fill: var(--muted); font-size: 11px; }
+  .samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+  .sample audio { width: 100%; margin: 8px 0; }
+  .sample .id { font-weight: 500; overflow-wrap: anywhere; }
+  .sample p { margin: 4px 0; }
+  footer.meta { margin-top: 32px; }
+  a { color: inherit; }
+</style>
 </head>
 <body>
-    <h1>VoxKitchen Pipeline Report</h1>
-    <p class="meta">
-        <b>Pipeline:</b> {{ pipeline_name }} |
-        <b>Run ID:</b> {{ run_id }} |
-        <b>Generated:</b> {{ generated_at }}
-    </p>
+{% macro sample_card(s) %}
+  <div class="card sample">
+    <div class="id">{{ s.id }}</div>
+    {% if s.dropped_by %}<div class="meta">dropped by {{ s.dropped_by }}</div>{% endif %}
+    {% if s.audio %}<audio controls preload="metadata" src="{{ s.audio }}"></audio>{% else %}<p class="meta">audio not available</p>{% endif %}
+    {% if s.text %}<p>{{ s.text }}</p>{% endif %}
+    <div class="meta">{{ "%.1f"|format(s.duration) }} s
+      {%- if s.speaker %} · speaker {{ s.speaker }}{% endif %}
+      {%- if s.language %} · {{ s.language }}{% endif %}
+      {%- for k, v in s.metrics.items() %} · {{ k }} {{ "%.4g"|format(v) }}{% endfor %}</div>
+  </div>
+{% endmacro %}
+<main>
+  <h1>{{ pipeline_name }}</h1>
+  <p class="meta">VoxKitchen report · {{ run_id }} · {{ generated_at }}</p>
 
-    <div class="card">
-        <h2>Overview</h2>
-        <p><b>{{ stats.count }}</b> cuts | <b>{{ "%.1f"|format(stats.total_duration_s) }}s</b> total duration | <b>{{ stats.speaker_count }}</b> speakers</p>
-        {% if stats.languages %}
-        <p><b>Languages:</b> {% for lang, count in stats.languages.items() %}{{ lang }} ({{ count }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
-        {% endif %}
-    </div>
+  <div class="tiles">
+    <div class="card tile"><b>{{ input_count }}</b><span>input recordings</span></div>
+    <div class="card tile"><b>{{ stats.count }}</b><span>cuts in the final dataset</span></div>
+    <div class="card tile"><b>{{ dropped_count }}</b><span>cuts filtered out</span></div>
+    <div class="card tile"><b>{% if stats.total_duration_s >= 3600 %}{{ "%.1f"|format(stats.total_duration_s / 3600) }} h{% elif stats.total_duration_s >= 120 %}{{ "%.1f"|format(stats.total_duration_s / 60) }} min{% else %}{{ "%.1f"|format(stats.total_duration_s) }} s{% endif %}</b><span>total duration</span></div>
+    {% if stats.speaker_count %}<div class="card tile"><b>{{ stats.speaker_count }}</b><span>speakers</span></div>{% endif %}
+    {% if stats.languages %}<div class="card tile"><b>{{ stats.languages|length }}</b><span>languages: {% for lang, count in stats.languages.items() %}{{ lang }} ({{ count }}){% if not loop.last %}, {% endif %}{% endfor %}</span></div>{% endif %}
+  </div>
 
-    {% if duration_chart %}
-    <div class="card">
-        <h2>Duration Distribution</h2>
-        {{ duration_chart | safe }}
-    </div>
-    {% endif %}
+  {% if stages %}
+  <h2>Stages</h2>
+  <p class="meta">What each step received, produced and failed on.</p>
+  <div class="card scroll">
+    <table>
+      <tr><th>Stage</th><th>Operator</th><th>Status</th><th class="num">In</th><th class="num">Out</th><th class="num">Failed</th><th class="num">Time</th></tr>
+      {% for s in stages %}
+      <tr>
+        <td>{{ s.name }}</td><td>{{ s.operator or "" }}</td>
+        <td class="{{ s.status|lower }}">{{ s.status }}</td>
+        <td class="num">{{ s.cuts_in if s.cuts_in is not none and s.cuts_in is defined else "" }}</td>
+        <td class="num">{{ s.count }}</td>
+        <td class="num{% if s.failed %} failed{% endif %}">{{ s.failed or 0 }}</td>
+        <td class="num">{% if s.seconds is defined and s.seconds is not none %}{{ "%.1f"|format(s.seconds) }} s{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
 
-    {% if stages %}
-    <div class="card">
-        <h2>Pipeline Stages</h2>
-        <table>
-            <tr><th>Stage</th><th>Status</th><th>Cuts</th></tr>
-            {% for s in stages %}
-            <tr>
-                <td>{{ s.name }}</td>
-                <td class="{{ s.status|lower }}">{{ s.status }}</td>
-                <td>{{ s.count }}</td>
-            </tr>
-            {% endfor %}
-        </table>
-    </div>
-    {% endif %}
+  {% if kept_samples %}
+  <h2>Kept samples</h2>
+  <p class="meta">Up to {{ max_clip_seconds }} s of each clip is embedded in this file.</p>
+  <div class="samples">{% for s in kept_samples %}{{ sample_card(s) }}{% endfor %}</div>
+  {% endif %}
 
-    {% if stats.metrics_summary %}
-    <div class="card">
-        <h2>Metrics Summary</h2>
-        <table>
-            <tr><th>Metric</th><th>Min</th><th>Mean</th><th>P50</th><th>P95</th><th>Max</th></tr>
-            {% for metric, vals in stats.metrics_summary.items() %}
-            <tr>
-                <td>{{ metric }}</td>
-                {% for k in ["min", "mean", "p50", "p95", "max"] %}
-                <td>{{ "%.3f"|format(vals.get(k, 0)) }}</td>
-                {% endfor %}
-            </tr>
-            {% endfor %}
-        </table>
-    </div>
-    {% endif %}
+  {% if dropped_samples %}
+  <h2>Dropped samples</h2>
+  <p class="meta">Listen to what the filters removed before trusting the thresholds.</p>
+  <div class="samples">{% for s in dropped_samples %}{{ sample_card(s) }}{% endfor %}</div>
+  {% endif %}
 
-    <p class="meta" style="margin-top: 32px;">Generated by <a href="https://github.com/XqFeng-Josie/VoxKitchen">VoxKitchen</a></p>
+  {% if histograms %}
+  <h2>Distributions</h2>
+  <p class="meta">Number of cuts per value, over the final dataset. Hover a bar for its range.</p>
+  <div class="charts">
+    {% for name, chart in histograms %}<div class="card"><h3>{{ name }}</h3>{{ chart | safe }}</div>{% endfor %}
+  </div>
+  {% endif %}
+
+  {% if stats.metrics_summary %}
+  <h2>Metrics summary</h2>
+  <div class="card scroll">
+    <table>
+      <tr><th>Metric</th><th class="num">Min</th><th class="num">Mean</th><th class="num">P50</th><th class="num">P95</th><th class="num">Max</th></tr>
+      {% for metric, vals in stats.metrics_summary.items() %}
+      <tr><td>{{ metric }}</td>{% for k in ["min", "mean", "p50", "p95", "max"] %}<td class="num">{{ "%.3f"|format(vals.get(k, 0)) }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+
+  <footer class="meta">Generated by <a href="https://github.com/XqFeng-Josie/VoxKitchen">VoxKitchen</a></footer>
+</main>
 </body>
 </html>
