@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pytest
+import soundfile as sf
 from voxkitchen.ingest.dir_scan import DirScanConfig, DirScanIngestSource, assign_unique_ids
+from voxkitchen.operators.pack.pack_finetune import PackFinetuneConfig, PackFinetuneOperator
+from voxkitchen.schema.cutset import CutSet
 
 
 def test_dir_scan_finds_all_audio_files(audio_dir: Path, tmp_path: Path, make_run_context) -> None:
@@ -133,3 +138,106 @@ def test_pair_reference_texts(tmp_path: Path) -> None:
         (tmp_path / name).touch()
     pairs = {a.name: t.name for a, t in pair_reference_texts(audio, "*.txt").items()}
     assert pairs == {"utt1.far.wav": "utt1.far.txt", "utt2.wav": "utt2.txt"}
+
+
+def test_transcript_glob_makes_text_files_supervisions(
+    tmp_path: Path, mono_wav_16k: Path, make_run_context, caplog: pytest.LogCaptureFixture
+) -> None:
+    root = tmp_path / "corpus"
+    root.mkdir()
+    for name in ("a", "b", "c"):
+        shutil.copy(mono_wav_16k, root / f"{name}.wav")
+    (root / "a.txt").write_text("\ufeffhello\n", encoding="utf-8")
+    (root / "b.txt").write_text(" \n")
+
+    cuts = _scan(root, make_run_context, transcript_glob="*.txt")
+    assert [(c.id, [(s.text, s.start, s.duration) for s in c.supervisions]) for c in cuts] == [
+        ("a", [("hello", 0.0, 1.0)]),
+        ("b", []),
+        ("c", []),
+    ]
+    assert "2 of 3 recording(s) have no text" in caplog.text
+
+
+def _subtitle(*cues: tuple[str, str, str]) -> str:
+    return "".join(f"{i}\n00:00:{a} --> 00:00:{b}\n{t}\n\n" for i, (a, b, t) in enumerate(cues, 1))
+
+
+def test_transcript_glob_makes_a_cut_per_cue(
+    tmp_path: Path, make_run_context, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The exported audio must be the part of the recording in which the cue is spoken."""
+    root = tmp_path / "corpus"
+    root.mkdir()
+    ramp = np.arange(4 * 8000, dtype=np.int16)  # every sample tells where it comes from
+    sf.write(root / "talk.wav", ramp, 8000)
+    (root / "talk.en.SRT").write_text(
+        _subtitle(
+            ("01,000", "02,500", "one"),
+            ("02,500", "03,000", "<i></i>"),
+            ("03,000", "09,000", "two"),  # ends after the recording
+            ("05,000", "06,000", "credits"),
+            ("02,000", "01,000", "backwards"),
+        )
+    )
+
+    cuts = _scan(root, make_run_context, transcript_glob="*.SRT")
+    assert [(c.id, c.start, c.duration) for c in cuts] == [
+        ("talk__cue0001", 1.0, 1.5),
+        ("talk__cue0003", 3.0, 1.0),
+    ]
+    assert "dropped 2 cue(s)" in caplog.text
+    assert "have no text" not in caplog.text
+
+    export = PackFinetuneOperator(
+        PackFinetuneConfig(target="voxcpm"), make_run_context("export", stage_index=1)
+    )
+    export.process(CutSet(cuts))
+    rows = [
+        json.loads(line) for line in next(tmp_path.rglob("train.jsonl")).read_text().splitlines()
+    ]
+    first_samples = [sf.read(row["audio"], dtype="int16")[0][0] for row in rows]
+    assert [row["text"] for row in rows] == ["one", "two"]
+    assert first_samples == [8000, 24000]
+
+
+def test_cue_cut_ids_are_unique_and_sort_by_time(
+    tmp_path: Path, mono_wav_16k: Path, make_run_context
+) -> None:
+    root = tmp_path / "corpus"
+    root.mkdir()
+    # Clips of an earlier export next to their source.
+    for name in ("a", "a__cue0002"):
+        shutil.copy(mono_wav_16k, root / f"{name}.wav")
+    (root / "a.srt").write_text(_subtitle(*[("00,000", "00,500", "x")] * 3))
+    ids = [c.id for c in _scan(root, make_run_context, transcript_glob="*.srt")]
+    assert len(set(ids)) == 4
+
+    (root / "a.srt").write_text(_subtitle(*[("00,000", "00,500", "x")] * 10001))
+    ids = [c.id for c in _scan(root, make_run_context, transcript_glob="*.srt")][:-1]
+    assert ids == sorted(ids)
+
+
+def test_reference_of_the_recording_is_not_that_of_a_cue(
+    tmp_path: Path, mono_wav_16k: Path, make_run_context
+) -> None:
+    root = tmp_path / "corpus"
+    root.mkdir()
+    shutil.copy(mono_wav_16k, root / "a.wav")
+    (root / "a.txt").write_text("one two")
+    (root / "a.srt").write_text(_subtitle(("00,000", "00,500", "one"), ("00,500", "01,000", "two")))
+    globs = {"transcript_glob": "*.srt", "reference_text_glob": "*.txt"}
+    cuts = _scan(root, make_run_context, **globs)
+    assert [c.custom for c in cuts] == [{}, {}]
+
+
+def test_subtitles_without_a_usable_cue_keep_the_recording(
+    tmp_path: Path, mono_wav_16k: Path, make_run_context, caplog: pytest.LogCaptureFixture
+) -> None:
+    root = tmp_path / "corpus"
+    root.mkdir()
+    shutil.copy(mono_wav_16k, root / "a.wav")
+    (root / "a.vtt").write_text("WEBVTT\n\n00:10.000 --> 00:11.000\nlate\n")
+    cuts = _scan(root, make_run_context, transcript_glob="*.vtt")
+    assert [(c.id, c.duration, c.supervisions) for c in cuts] == [("a", 1.0, [])]
+    assert "1 of 1 recording(s) have no text" in caplog.text

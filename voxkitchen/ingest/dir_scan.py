@@ -1,4 +1,9 @@
-"""DirScanIngestSource: scan a directory of audio files → CutSet."""
+"""DirScanIngestSource: scan a directory of audio files → CutSet.
+
+With ``transcript_glob``, text files next to the audio become supervisions: a
+subtitle file gives one cut per cue, any other file is the text of the whole
+recording.
+"""
 
 from __future__ import annotations
 
@@ -7,10 +12,14 @@ from collections import Counter
 from pathlib import Path
 
 from voxkitchen.ingest.base import IngestConfig, IngestSource
+from voxkitchen.ingest.transcripts import SUBTITLE_EXTENSIONS, read_subtitles, read_text
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.provenance import Provenance
+from voxkitchen.schema.recording import Recording
+from voxkitchen.schema.supervision import Supervision
 from voxkitchen.utils.audio import detect_audio_files, recording_from_file
+from voxkitchen.utils.text import unused_name
 from voxkitchen.utils.time import now_utc
 
 logger = logging.getLogger(__name__)
@@ -20,6 +29,7 @@ class DirScanConfig(IngestConfig):
     root: str
     recursive: bool = True
     reference_text_glob: str | None = None  # e.g. "*.txt" — load paired reference for CER
+    transcript_glob: str | None = None  # e.g. "*.srt" — load paired text as supervisions
 
 
 class DirScanIngestSource(IngestSource):
@@ -44,8 +54,16 @@ class DirScanIngestSource(IngestSource):
             if self.config.reference_text_glob
             else {}
         )
+        transcripts = (
+            pair_reference_texts(audio_files, self.config.transcript_glob)
+            if self.config.transcript_glob
+            else {}
+        )
         cuts: list[Cut] = []
         unreadable: list[Path] = []
+        without_text: list[Path] = []
+        dropped_cues: Counter[Path] = Counter()
+        cut_ids = set(ids.values())
         for audio_path in audio_files:
             try:
                 rec = recording_from_file(audio_path, recording_id=ids[audio_path])
@@ -54,27 +72,23 @@ class DirScanIngestSource(IngestSource):
                 logger.warning("skipping unreadable audio file %s: %s", audio_path, exc)
                 unreadable.append(audio_path)
                 continue
-            custom: dict[str, str] = {}
+            text = ""
+            transcript = transcripts.get(audio_path)
+            if transcript is not None and transcript.suffix.lower() in SUBTITLE_EXTENSIONS:
+                cues, dropped = self._cue_cuts(rec, transcript, cut_ids)
+                if dropped:
+                    dropped_cues[transcript] = dropped
+                if cues:
+                    # Without the reference text: it is that of the whole recording.
+                    cuts.extend(cues)
+                    continue
+            elif transcript is not None:
+                text = read_text(transcript).strip()
+            if not text:
+                without_text.append(audio_path)
+            cut = self._cut(rec, rec.id, 0.0, rec.duration, text)
             if audio_path in references:
-                custom["reference_text"] = (
-                    references[audio_path].read_text(encoding="utf-8").strip()
-                )
-            cut = Cut(
-                id=rec.id,
-                recording_id=rec.id,
-                start=0.0,
-                duration=rec.duration,
-                recording=rec,
-                supervisions=[],
-                custom=custom,
-                provenance=Provenance(
-                    source_cut_id=None,
-                    generated_by="dir_scan",
-                    stage_name=self.ctx.stage_name,
-                    created_at=now_utc(),
-                    pipeline_run_id=self.ctx.pipeline_run_id,
-                ),
-            )
+                cut.custom["reference_text"] = read_text(references[audio_path]).strip()
             cuts.append(cut)
 
         if unreadable:
@@ -85,11 +99,85 @@ class DirScanIngestSource(IngestSource):
                 )
             logger.warning(
                 "ingested %d file(s), skipped %d unreadable file(s) under %s",
-                len(cuts),
+                len(audio_files) - len(unreadable),
                 len(unreadable),
                 root,
             )
+        if dropped_cues:
+            logger.warning(
+                "dropped %d cue(s) of %d subtitle file(s) (e.g. %s): they begin after the end "
+                "of the audio or have no duration",
+                dropped_cues.total(),
+                len(dropped_cues),
+                next(iter(dropped_cues)),
+            )
+        if self.config.transcript_glob and without_text:
+            logger.warning(
+                "%d of %d recording(s) have no text, because no file matches %r or it is "
+                "empty (e.g. %s)",
+                len(without_text),
+                len(audio_files) - len(unreadable),
+                self.config.transcript_glob,
+                without_text[0],
+            )
         return CutSet(cuts)
+
+    def _cue_cuts(
+        self, rec: Recording, subtitles: Path, cut_ids: set[str]
+    ) -> tuple[list[Cut], int]:
+        """Return one cut per cue, and the number of cues for which there is no audio."""
+        cuts: list[Cut] = []
+        dropped = 0
+        cues = read_subtitles(subtitles)
+        width = max(4, len(str(len(cues))))  # of the number, so that ids sort by time
+        for cue in cues:
+            if not cue.text:
+                continue
+            duration = min(cue.end, rec.duration) - cue.start
+            if round(duration, 3) <= 0:
+                dropped += 1
+                continue
+            cut_id = unused_name(f"{rec.id}__cue{cue.number:0{width}d}", cut_ids)
+            cut_ids.add(cut_id)
+            cuts.append(self._cut(rec, cut_id, cue.start, duration, cue.text, cue.speaker))
+        return cuts, dropped
+
+    def _cut(
+        self,
+        rec: Recording,
+        cut_id: str,
+        start: float,
+        duration: float,
+        text: str,
+        speaker: str | None = None,
+    ) -> Cut:
+        supervisions = []
+        if text:
+            supervisions.append(
+                Supervision(
+                    id=f"{cut_id}__transcript",
+                    recording_id=rec.id,
+                    start=start,
+                    duration=duration,
+                    text=text,
+                    speaker=speaker,
+                )
+            )
+        return Cut(
+            id=cut_id,
+            recording_id=rec.id,
+            start=start,
+            duration=duration,
+            recording=rec,
+            supervisions=supervisions,
+            provenance=Provenance(
+                source_cut_id=None,
+                generated_by="dir_scan",
+                stage_name=self.ctx.stage_name,
+                created_at=now_utc(),
+                pipeline_run_id=self.ctx.pipeline_run_id,
+            ),
+        )
 
 
 def _is_run_dir(directory: Path) -> bool:
@@ -149,14 +237,14 @@ def assign_unique_ids(files: list[Path], root: Path) -> dict[Path, str]:
 
 
 def pair_reference_texts(audio_files: list[Path], glob_pattern: str) -> dict[Path, Path]:
-    """Map audio files to the reference text file that belongs to them.
+    """Map audio files to the reference text or transcript that belongs to them.
 
     Files matching ``glob_pattern`` in the same directory are paired by name:
     ``a.wav`` matches ``a.txt`` first, then ``a.<anything>.txt`` unless that is
     the exact match of another recording (``a.far.wav``). A single reference
     next to a single audio file is also accepted whatever its name. Everything
-    else stays unpaired: a wrong transcript would silently corrupt CER/WER, a
-    missing one is visible.
+    else stays unpaired: a wrong transcript would silently corrupt CER/WER
+    and training data, a missing one is visible.
     """
     by_dir: dict[Path, list[Path]] = {}
     for path in audio_files:
