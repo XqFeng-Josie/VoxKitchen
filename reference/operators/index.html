@@ -607,6 +607,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/existing-transcripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Existing Transcripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/finetuning-formats/" class="md-nav__link">
         
   
@@ -4183,7 +4211,8 @@ with simhash.  Cuts whose hash is within <code>similarity_threshold</code> bits
 <p><strong>Estimate effective audio bandwidth and store in metrics.</strong></p>
 <p>Detects files that were upsampled from a lower sample rate — e.g., an
 8 kHz telephone recording saved as 48 kHz WAV will show
-<code>bandwidth_khz ≈ 4.0</code>.</p>
+<code>bandwidth_khz</code> between 3.8 and 4.3. A 16 kHz recording shows up to 8.
+To drop telephone audio, filter on <code>metrics.bandwidth_khz &gt; 5</code>.</p>
 <p>Computes STFT, measures mean power per frequency bin, then finds the
 frequency where energy drops sharply (ratio method). Writes:
 - <code>metrics["bandwidth_khz"]</code>: effective bandwidth in kHz</p>

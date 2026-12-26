@@ -609,6 +609,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../existing-transcripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Existing Transcripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../finetuning-formats/" class="md-nav__link">
         
   
@@ -715,6 +743,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="2. Write the operator">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-process-receives" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What process receives
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1249,6 +1294,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="2. Write the operator">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-process-receives" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What process receives
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1421,6 +1483,21 @@ namespace wildcards, etc.).</p>
             <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">cut</span><span class="o">.</span><span class="n">model_copy</span><span class="p">(</span><span class="n">update</span><span class="o">=</span><span class="p">{</span><span class="s2">"metrics"</span><span class="p">:</span> <span class="n">metrics</span><span class="p">}))</span>
         <span class="k">return</span> <span class="n">CutSet</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
 </code></pre></div>
+<h3 id="what-process-receives">What <code>process</code> receives</h3>
+<p>By default <code>process</code> is called with <strong>one cut at a time</strong>, in several worker processes, and
+VoxKitchen saves the result. When the same cut comes back in a later run, the saved result
+is used and <code>process</code> is not called. So:</p>
+<ul>
+<li>The result for a cut may depend only on the cut, the config and your code. If an operator
+  compares cuts or writes one shared file, set <code>parallelizable = False</code>. It then gets all
+  cuts in one call and always runs in full.</li>
+<li>Load models in <code>setup()</code>, which runs once per worker.</li>
+<li>Write files to <code>self.ctx.stage_dir / "derived"</code>, name them after the cut id, and refer to
+  them in the returned cut: in its recording, or as a path in <code>custom</code>. VoxKitchen then
+  notices if a file is gone and calls <code>process</code> again.</li>
+<li>After editing the operator, run with <code>--resume-from &lt;stage&gt;</code>. A stage that is complete is
+  not computed again otherwise.</li>
+</ul>
 <div class="admonition warning">
 <p class="admonition-title">Do NOT use <code>@register_operator</code></p>
 <p>The <code>@register_operator</code> decorator is the built-in registration mechanism

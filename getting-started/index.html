@@ -742,6 +742,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../guides/existing-transcripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Existing Transcripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guides/finetuning-formats/" class="md-nav__link">
         
   
@@ -1348,10 +1376,12 @@
 
 <h1 id="getting-started">Getting Started</h1>
 <h2 id="install">Install</h2>
-<div class="highlight"><pre><span></span><code>pipx<span class="w"> </span>install<span class="w"> </span>voxkitchen<span class="w">      </span><span class="c1"># recommended: isolated from your other packages</span>
+<div class="highlight"><pre><span></span><code>pipx<span class="w"> </span>install<span class="w"> </span>git+https://github.com/XqFeng-Josie/VoxKitchen<span class="w">   </span><span class="c1"># isolated from your other packages</span>
 <span class="c1"># or</span>
-pip<span class="w"> </span>install<span class="w"> </span>voxkitchen
+pip<span class="w"> </span>install<span class="w"> </span>git+https://github.com/XqFeng-Josie/VoxKitchen
 </code></pre></div>
+<p>This installs the current version. Until 0.4.0 is released, the version on PyPI is 0.3.1,
+which lacks much of what this documentation describes, for example <code>vkit demo</code>.</p>
 <p>Python 3.10 or newer is all you need. The base install is small and contains no
 torch, ASR or TTS packages.</p>
 <h2 id="run-the-demo">Run The Demo</h2>
@@ -1415,6 +1445,9 @@ your operators:</p>
 </tr>
 </tbody>
 </table>
+<p>Until 0.4.0 is released, the published images are version 0.3.1. For the current version,
+build an image in a clone of the repository with <code>vkit docker build slim</code> and run it with
+<code>vkit docker run --image voxkitchen:slim pipeline.yaml</code>.</p>
 <p><code>vkit validate pipeline.yaml</code> prints the image a pipeline needs. To check that
 Docker works, run the demo that ships inside the images:</p>
 <div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>pull<span class="w"> </span>--tag<span class="w"> </span>slim
@@ -1434,9 +1467,9 @@ vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </
 vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>--tag<span class="w"> </span>asr<span class="w"> </span>pipeline.yaml
 vkit<span class="w"> </span>inspect<span class="w"> </span>run<span class="w"> </span>work/
 </code></pre></div>
-<p>If a run is interrupted, add <code>--resume</code> to continue it. See
-<a href="../reference/pipeline-yaml/#resume">Resume</a> for what is reused after you edit a
-pipeline.</p>
+<p>If a run is interrupted, add <code>--resume</code> to continue it. Also use <code>--resume</code> after you
+have added recordings or edited the pipeline: finished work is reused. See
+<a href="../reference/pipeline-yaml/#resume">Resume</a>.</p>
 <p>Available templates:</p>
 <table>
 <thead>

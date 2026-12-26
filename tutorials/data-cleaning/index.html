@@ -778,6 +778,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/existing-transcripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Existing Transcripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/finetuning-formats/" class="md-nav__link">
         
   
@@ -1539,20 +1567,20 @@ plays samples that were kept and dropped.</p>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: center;">&lt; 4</td>
-<td>Telephone quality (8kHz sample rate equivalent)</td>
+<td style="text-align: center;">up to 4.5</td>
+<td>Telephone quality (recorded at 8 kHz)</td>
 </tr>
 <tr>
-<td style="text-align: center;">4–7</td>
-<td>Wideband telephony</td>
+<td style="text-align: center;">5–8</td>
+<td>Wideband speech (recorded at 16 kHz)</td>
 </tr>
 <tr>
-<td style="text-align: center;">&gt; 7</td>
-<td>Full-band — genuine high-quality recording</td>
+<td style="text-align: center;">&gt; 8</td>
+<td>Recorded at 24 kHz or more. Only a file with that sample rate can show it.</td>
 </tr>
 </tbody>
 </table>
-<p>A file saved as 16kHz WAV but with bandwidth 3.5 kHz was <strong>upsampled from 8kHz</strong> — the extra samples contain no real information.</p>
+<p>A file saved as 16kHz WAV but with bandwidth 4 kHz was <strong>upsampled from 8kHz</strong> — the extra samples contain no real information. Audio that was clipped after the upsampling can show a higher value, because clipping adds high frequencies.</p>
 <h2 id="customization">Customization</h2>
 <h3 id="add-dnsmos-quality-scoring">Add DNSMOS quality scoring</h3>
 <p>For a perceptual quality score (1–5 MOS scale):</p>

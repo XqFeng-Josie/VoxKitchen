@@ -607,6 +607,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/existing-transcripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Existing Transcripts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/finetuning-formats/" class="md-nav__link">
         
   
@@ -1549,7 +1577,34 @@ the first <code>}</code> character.</p>
 <span class="w">  </span><span class="nt">args</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">root</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/path/to/audio</span><span class="w">          </span><span class="c1"># Required.</span>
 <span class="w">    </span><span class="nt">recursive</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">               </span><span class="c1"># Optional (default: true).</span>
+<span class="w">    </span><span class="nt">transcript_glob</span><span class="p">:</span><span class="w"> </span><span class="s">"*.srt"</span><span class="w">      </span><span class="c1"># Optional.</span>
 </code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>root</code></td>
+<td>Directory with the audio files.</td>
+</tr>
+<tr>
+<td><code>recursive</code></td>
+<td>Also scan the directories below it.</td>
+</tr>
+<tr>
+<td><code>transcript_glob</code></td>
+<td>Text files next to the audio, such as <code>"*.srt"</code> or <code>"*.txt"</code>. Their text becomes the transcript, so no ASR is needed. Subtitles (<code>.srt</code>, <code>.vtt</code>) give one cut per subtitle. See <a href="../../guides/existing-transcripts/">Existing Transcripts</a>.</td>
+</tr>
+<tr>
+<td><code>reference_text_glob</code></td>
+<td>Text files next to the audio that <code>cer_wer</code> compares with the ASR text. The exporters do not use them as the transcript.</td>
+</tr>
+</tbody>
+</table>
 <h3 id="manifest-load-a-pre-built-cutset"><code>manifest</code> — Load a pre-built CutSet</h3>
 <div class="highlight"><pre><span></span><code><span class="nt">ingest</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">source</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">manifest</span>
@@ -1569,8 +1624,8 @@ the first <code>}</code> character.</p>
 <code>hifitts</code>, <code>aishell3</code>, <code>cnceleb</code>, <code>musan</code>, <code>thchs30</code>, <code>thorsten_voice</code></p>
 <h2 id="pipeline-execution">Pipeline Execution</h2>
 <h3 id="resume">Resume</h3>
-<p>Every stage writes a checkpoint. To continue a run that crashed or was
-interrupted:</p>
+<p>Stages save their result for every recording or segment as soon as it is done. To
+continue a run that crashed or was interrupted:</p>
 <div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--resume<span class="w">          </span><span class="c1"># Continue the latest run</span>
 vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--resume-from<span class="w"> </span>asr<span class="w"> </span><span class="c1"># Re-run from a specific stage</span>
 </code></pre></div>
@@ -1581,11 +1636,49 @@ vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </
 <li>With a fixed path, re-running continues in that directory. Completed stages are
   reused.</li>
 </ul>
-<p>A completed stage is reused only while its configuration is unchanged. If you
-edit a stage, that stage and everything after it run again; earlier stages are
-kept. If audio they need was already garbage-collected, the run goes back to the
-stage that produces it. Input files are not compared: after adding or replacing
-audio under <code>ingest.args.root</code>, start a new run.</p>
+<p>What is reused then:</p>
+<table>
+<thead>
+<tr>
+<th>Since the last run</th>
+<th>What runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>It was interrupted, or a worker crashed</td>
+<td>The recordings or segments that were not finished.</td>
+</tr>
+<tr>
+<td>Files were added to or replaced in the input</td>
+<td>These files, in all stages. Results of deleted files are removed.</td>
+</tr>
+<tr>
+<td>You edited a stage</td>
+<td>That stage. Later stages run only for segments that they have not seen, so you can try out filter conditions without transcribing again.</td>
+</tr>
+<tr>
+<td>Nothing</td>
+<td>Nothing.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Exporters</strong> (<code>pack_*</code>, except <code>pack_manifest</code>) and <code>audio_fingerprint_dedup</code> need all
+  segments at once. They always run in full.</li>
+<li><strong>To compute a stage again</strong> that has not changed, use <code>--resume-from</code>. It also
+  computes all stages after it again. Do this after replacing files that a stage names in
+  its <code>args</code>, such as noise recordings or a local model. If that run is interrupted,
+  continue it without <code>--resume-from</code>.</li>
+<li><strong>Failed segments</strong> are not tried again while their file and the stage are unchanged.
+  <code>--resume-from</code> does that too.</li>
+<li><strong>New input is found</strong> by scanning the input folder again. If the folder is missing or
+  empty, the earlier results are kept. The input of a <code>recipe</code> is not checked.</li>
+<li><strong>Deleted audio is written again.</strong> By default, intermediate audio is deleted when no
+  later stage needs it (<code>gc_mode: aggressive</code>). A run that needs it again goes back to
+  the stage that wrote it. Later stages still reuse their results, if the audio is the
+  same as before.</li>
+</ul>
 <h3 id="partial-execution">Partial Execution</h3>
 <div class="highlight"><pre><span></span><code>vkit<span class="w"> </span>docker<span class="w"> </span>run<span class="w"> </span>pipeline.yaml<span class="w"> </span>--stop-at<span class="w"> </span>vad<span class="w">     </span><span class="c1"># Stop after VAD stage</span>
 </code></pre></div>
@@ -1599,11 +1692,12 @@ preserve the audio of every stage.</p>
 <code>vkit docker run</code> (as a fail-fast gate ahead of the executor), and in
 <code>--dry-run</code> mode — a <strong>static pre-flight check</strong> runs over the stage chain.</p>
 <p>Pre-flight seeds an available-field set from the ingest source — <code>dir</code> starts
-with just <code>audio</code> (plus <code>custom.reference_text</code> when a <code>reference_text_glob</code> is
-set); <code>recipe</code> adds supervision fields; <code>manifest</code> additionally assumes the
-<code>metrics.*</code> / <code>custom.*</code> namespaces may be present, since it loads a
-previously-built CutSet — then walks each stage in order, consulting each
-operator's <a href="../../architecture/#field-contracts">field contract</a>.</p>
+with just <code>audio</code> (plus <code>supervisions.text</code> when a <code>transcript_glob</code> is set, and
+<code>custom.reference_text</code> when a <code>reference_text_glob</code> is); <code>recipe</code> adds
+supervision fields; <code>manifest</code> additionally assumes the <code>metrics.*</code> / <code>custom.*</code>
+namespaces may be present, since it loads a previously-built CutSet — then walks
+each stage in order, consulting each operator's
+<a href="../../architecture/#field-contracts">field contract</a>.</p>
 <table>
 <thead>
 <tr>
@@ -1661,13 +1755,16 @@ in the current environment.</p>
 <p>Stages execute sequentially. Each stage:</p>
 <ol>
 <li>Receives the CutSet from the previous stage</li>
-<li>Splits it across CPU/GPU workers when the operator is shard-safe</li>
-<li>Runs the operator on each shard</li>
-<li>Merges results and writes <code>cuts.jsonl.gz</code> + <code>_SUCCESS</code> marker + <code>_stats.json</code></li>
+<li>Leaves out the cuts whose results are already saved</li>
+<li>Hands the others to CPU/GPU workers one at a time, and saves each result</li>
+<li>Writes <code>cuts.jsonl.gz</code> + <code>_stats.json</code> + <code>_SUCCESS</code> marker</li>
 </ol>
-<p>Failed cuts in shard-safe stages are logged to <code>_errors.jsonl</code> and skipped, so
-the pipeline continues. Batch exporters such as <code>pack_huggingface</code> run once
-over the whole CutSet and fail atomically to avoid partial output directories.</p>
+<p>Failed cuts are logged to <code>_errors.jsonl</code> and skipped, so the pipeline continues.
+Batch exporters such as <code>pack_huggingface</code> run once over the whole CutSet and fail
+as a whole, to avoid partial output directories.</p>
+<p>The default number of CPU workers is the number of cores that the process may use, and
+the workers share the cores between them. To give each worker another number of threads,
+set <code>OMP_NUM_THREADS</code>.</p>
 
 
 
