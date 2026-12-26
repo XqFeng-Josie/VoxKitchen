@@ -9,6 +9,7 @@ cuts are recovered in the output, and CUDA_VISIBLE_DEVICES is set per worker.
 from __future__ import annotations
 
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import ClassVar
@@ -42,6 +43,21 @@ class _CudaSentinelOperator(Operator):
         for c in cuts:
             out.append(c.model_copy(update={"custom": {"cvd": cvd}}))
         return CutSet(out)
+
+
+@register_operator
+class _MeetingOperator(_CudaSentinelOperator):
+    """Finishes its first cut when two workers have arrived."""
+
+    name = "_test_meeting"
+    contract_exempt: ClassVar[bool] = True
+
+    def process(self, cuts: CutSet) -> CutSet:
+        (self.ctx.stage_dir / f"gpu-{os.environ['CUDA_VISIBLE_DEVICES']}").touch()
+        deadline = time.monotonic() + 60
+        while len(list(self.ctx.stage_dir.glob("gpu-*"))) < 2 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return super().process(cuts)
 
 
 @register_operator
@@ -111,12 +127,9 @@ def test_gpu_pool_executor_recovers_all_cuts(tmp_path: Path) -> None:
 def test_gpu_pool_executor_sets_cuda_visible_devices_per_worker(tmp_path: Path) -> None:
     cs = CutSet([_cut(f"c{i}") for i in range(4)])
     executor = GpuPoolExecutor(num_gpus=2)
-    result = executor.run(_CudaSentinelOperator, _CudaSentinelConfig(), cs, _ctx(tmp_path))
+    result = executor.run(_MeetingOperator, _CudaSentinelConfig(), cs, _ctx(tmp_path))
     # Each Cut should carry the CUDA_VISIBLE_DEVICES its worker saw.
-    seen = {c.custom["cvd"] for c in result}
-    # Should contain "0" and "1" at least (shards may be uneven but both GPUs used
-    # since we have 4 cuts and 2 workers)
-    assert seen == {"0", "1"}
+    assert {c.custom["cvd"] for c in result} == {"0", "1"}
 
 
 def test_gpu_pool_executor_empty_cutset(tmp_path: Path) -> None:

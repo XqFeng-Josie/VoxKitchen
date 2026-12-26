@@ -509,7 +509,7 @@ def test_typo_does_not_cost_finished_stages(tmp_path: Path, mono_wav_16k: Path) 
     _seed_audio(tmp_path, mono_wav_16k)
     work_dir = _run_stages(tmp_path, RESAMPLE, PACK)
     wrong_root = f"{{ source: dir, args: {{ root: {tmp_path / 'dtaa'} }} }}"
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(StageFailedError, match="not found"):
         _run_stages(tmp_path, RESAMPLE, PACK, ingest=wrong_root)
     with pytest.raises(StageFailedError, match="output_pth"):
         _run_stages(tmp_path, RESAMPLE, "name: pack, op: pack_jsonl, args: { output_pth: x }")

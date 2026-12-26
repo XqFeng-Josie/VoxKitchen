@@ -68,8 +68,10 @@ def _initial_available(ingest: IngestSpec) -> set[str]:
     Pre-flight prefers a false negative (missing a real gap) over a false
     positive (blocking a valid pipeline), so seeds err on the generous side:
 
-    - ``dir`` scans bare audio files → only ``audio`` (plus ``custom.reference_text``
-      when a ``reference_text_glob`` is configured).
+    - ``dir`` scans bare audio files → only ``audio``, plus ``custom.reference_text``
+      when a ``reference_text_glob`` is configured, and ``supervisions.text`` when a
+      ``transcript_glob`` is. WebVTT files can also name the speaker, and a pattern
+      such as ``*.*`` may match one.
     - ``recipe`` parses a dataset → known supervision fields (text/speaker/
       language), but never computed metrics or operator custom fields.
     - ``manifest`` loads a previously-built CutSet that may already carry ANY
@@ -84,6 +86,10 @@ def _initial_available(ingest: IngestSpec) -> set[str]:
         available.update({"metrics.*", "custom.*"})
     if ingest.source == "dir" and ingest.args.get("reference_text_glob"):
         available.add("custom.reference_text")
+    if ingest.source == "dir" and (transcripts := ingest.args.get("transcript_glob")):
+        available.add("supervisions.text")
+        if not str(transcripts).lower().endswith((".srt", ".txt", ".lab")):
+            available.add("supervisions.speaker")
     return available
 
 

@@ -1,14 +1,15 @@
 """Executors run a single Operator over a CutSet.
 
-Two implementations ship with Plan 2:
+- ``CpuPoolExecutor`` shares the cuts out to N worker processes.
+- ``GpuPoolExecutor`` does the same with one worker per GPU, each pinned to its
+  GPU via ``CUDA_VISIBLE_DEVICES`` before torch is imported.
 
-- ``CpuPoolExecutor`` — splits the CutSet into N shards and runs an Operator
-  worker in a ``multiprocessing.Pool`` (spawn context) over each shard.
-- ``GpuPoolExecutor`` — added in Task 11. Spawns N subprocesses each pinned to
-  one GPU via ``CUDA_VISIBLE_DEVICES`` before importing torch.
+Workers hand the operator one cut at a time and save every result at once (see
+``voxkitchen.pipeline.progress``), so a cut that fails, an interruption or a crash
+costs no other work. Operators with ``parallelizable = False`` get the whole
+CutSet in one call instead.
 
-Both executors share the same Protocol. The runner picks between them based
-on ``Operator.device``.
+The runner picks between the executors based on ``Operator.device``.
 """
 
 from __future__ import annotations
@@ -17,20 +18,48 @@ import json as _json
 import logging
 import multiprocessing as mp
 import os
+import pickle
+import signal
+import threading
+import time
 import traceback
+from collections.abc import Callable, Generator, Iterable, Iterator
+from contextlib import closing, contextmanager, suppress
+from dataclasses import replace
+from multiprocessing.connection import Connection, wait
+from operator import itemgetter
 from pathlib import Path
 from typing import Any, Protocol
 
+from tqdm import tqdm  # type: ignore[import-untyped]
+
 from voxkitchen.operators.base import Operator, OperatorConfig
 from voxkitchen.pipeline.context import RunContext
+from voxkitchen.pipeline.progress import (
+    StageProgress,
+    add_checksums,
+    cut_key,
+    discard_progress,
+    save_result,
+)
+from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.utils.gpu import cuda_available
 
 logger = logging.getLogger(__name__)
 
+# (position in the input, key of the saved result, cut)
+_Item = tuple[int, str, Cut]
+# What a worker reports: (position in the input, output cuts), or a record of the
+# cut that failed.
+_Outcome = tuple[int, list[Cut]] | dict[str, str]
+
 
 class Executor(Protocol):
     """An Executor knows how to run one Operator over a CutSet."""
+
+    # Number of input cuts whose results came from an earlier attempt.
+    reused: int
 
     def run(
         self,
@@ -59,9 +88,12 @@ def _append_errors(errors_path: Path, errors: list[dict[str, str]]) -> None:
 
 
 def _finish_stage(
-    ctx: RunContext, n_input: int, good: list[Any], errors: list[dict[str, str]]
+    ctx: RunContext,
+    n_input: int,
+    results: list[tuple[int, list[Cut]]],
+    errors: list[dict[str, str]],
 ) -> CutSet:
-    """Record per-cut errors and return the surviving cuts.
+    """Record per-cut errors and return the surviving cuts in the order of the input.
 
     Skipping a few bad cuts is by design. A stage where *every* cut failed is a
     broken stage (missing dependency, wrong arg, dead model), so it raises
@@ -71,70 +103,318 @@ def _finish_stage(
     _append_errors(ctx.stage_dir / "_errors.jsonl", errors)
     if errors and len(errors) >= n_input:
         raise RuntimeError(f"all {len(errors)} cut(s) failed; first error: {errors[0]['error']}")
-    return CutSet(good)
+    return CutSet(cut for _, cuts in sorted(results, key=itemgetter(0)) for cut in cuts)
 
 
-def _cpu_worker(
+def _run_whole(
     op_cls: type[Operator],
     config_json: str,
     ctx: RunContext,
-    cuts_list: list[Any],
-    show_progress: bool = False,
-    allow_cut_fallback: bool = True,
-) -> tuple[list[Any], list[dict[str, str]]]:
-    """Instantiate op, call setup/process/teardown, return processed cuts.
-
-    Config is passed as JSON (not the Pydantic instance) because some
-    Pydantic models pickle awkwardly across spawn boundaries; JSON is safe.
-    The operator reconstructs its config from JSON inside the worker.
-    Cuts are passed as a list of Cut instances (Pydantic v2 pickles cleanly).
-
-    Returns (good_cuts, error_records) so that individual cut failures
-    don't crash the entire shard.
-    """
-    config = op_cls.config_cls.model_validate_json(config_json)
-    op = op_cls(config, ctx)
+    gpu_id: int | None,
+    items: Iterable[list[Cut]],
+) -> Generator[_Outcome, None, None]:
+    """Hand all cuts to the operator in one call. Any failure fails the stage."""
+    op = _make_operator(op_cls, config_json, ctx, gpu_id)
     op.setup()
     try:
-        input_cuts = CutSet(cuts_list)
-        if show_progress:
-            input_cuts = input_cuts.with_progress(desc=ctx.stage_name)
-        output_cuts = op.process(input_cuts)
-        return list(output_cuts), []
-    except Exception:
-        if not allow_cut_fallback:
-            raise
-        # Per-cut fallback: retry one-by-one so only bad cuts are skipped
-        good: list[Any] = []
-        errors: list[dict[str, str]] = []
-        for cut in cuts_list:
-            try:
-                result = op.process(CutSet([cut]))
-                good.extend(list(result))
-            except Exception:
-                tb_lines = traceback.format_exc().strip().split("\n")
-                short = tb_lines[-1]
-                errors.append(
-                    {
-                        "cut_id": cut.id,
-                        "stage": ctx.stage_name,
-                        "error": short,
-                        "traceback": "\n".join(tb_lines[-4:]),
-                    }
-                )
-                logger.warning("cut %s failed: %s", cut.id, short)
-        return good, errors
+        (cuts,) = items
+        yield 0, list(op.process(CutSet(cuts).with_progress(desc=ctx.stage_name)))
     finally:
         op.teardown()
 
 
+def _run_one_by_one(
+    op_cls: type[Operator],
+    config_json: str,
+    ctx: RunContext,
+    gpu_id: int | None,
+    results_path: Path,
+    items: Iterable[_Item],
+) -> Generator[_Outcome, None, None]:
+    """Hand the cuts to the operator one at a time and save each result."""
+    op = _make_operator(op_cls, config_json, ctx, gpu_id)
+    op.setup()
+    try:
+        with results_path.open("x", encoding="utf-8") as results_file:
+            for position, key, cut in items:
+                try:
+                    result = add_checksums(op.process(CutSet([cut])), ctx.stage_dir)
+                except Exception:
+                    tb_lines = traceback.format_exc().strip().split("\n")
+                    logger.warning("cut %s failed: %s", cut.id, tb_lines[-1])
+                    yield {
+                        "cut_id": cut.id,
+                        "stage": ctx.stage_name,
+                        "error": tb_lines[-1],
+                        "traceback": "\n".join(tb_lines[-4:]),
+                    }
+                else:
+                    save_result(results_file, key, cut, result)
+                    yield position, result
+    finally:
+        op.teardown()
+
+
+def _make_operator(
+    op_cls: type[Operator], config_json: str, ctx: RunContext, gpu_id: int | None
+) -> Operator:
+    """Instantiate the operator in the process that runs it.
+
+    Config is passed as JSON (not the Pydantic instance) because some Pydantic
+    models pickle awkwardly across spawn boundaries; JSON is safe.
+    """
+    if gpu_id is not None:
+        # Before anything can import torch, so that ``setup()`` sees only this GPU,
+        # as ``cuda:0``.
+        os.environ["CUDA_VISIBLE_DEVICES"] = _physical_gpu(
+            gpu_id, os.environ.get("CUDA_VISIBLE_DEVICES")
+        )
+        ctx = replace(ctx, device="cuda:0")
+    return op_cls(op_cls.config_cls.model_validate_json(config_json), ctx)
+
+
+def _in_processes(
+    function: Callable[..., Generator[_Outcome, None, None]],
+    workers: list[tuple[Any, ...]],
+    items: list[Any],
+) -> Generator[_Outcome, None, None]:
+    """Call ``function(*args, items)`` in one new process for each args in ``workers``.
+
+    The processes share the items: each one gets the next item when it asks for it,
+    so that a few long recordings do not keep the others waiting. Yields what they
+    report, as it arrives.
+
+    ``multiprocessing.Pool`` would wait forever for a worker that the system has
+    killed, which is what happens when the memory is used up.
+    """
+    spawn = mp.get_context("spawn")
+    running: dict[Any, Any] = {}  # connection -> process
+    finished: list[Any] = []
+    remaining = iter(items)
+    try:
+        with _share_cores(len(workers)):
+            for args in workers:
+                connection, for_worker = spawn.Pipe()
+                # Only small arguments: ``start`` blocks until the new process has read
+                # them, forever if that process fails before.
+                process = spawn.Process(
+                    target=_worker_main, args=(for_worker, function, args), daemon=True
+                )
+                process.start()
+                for_worker.close()  # so that the worker's copy is the only one
+                running[connection] = process
+        while running:
+            ready: list[Any] = wait(list(running))
+            for connection in ready:
+                try:
+                    message = connection.recv()
+                    if message == _NEXT_ITEM:
+                        connection.send(next(remaining, None))
+                        continue
+                except (EOFError, ConnectionError):
+                    process = running.pop(connection)
+                    process.join()
+                    raise RuntimeError(_describe_exit(process.exitcode)) from None
+                if message == _DONE:
+                    finished.append(running.pop(connection))
+                elif isinstance(message, Exception):
+                    raise message
+                else:
+                    yield message
+    finally:
+        for process in running.values():
+            process.terminate()
+        _wait_for_end([*running.values(), *finished])
+
+
+def _wait_for_end(processes: list[Any]) -> None:
+    """Give processes a few seconds to clean up, then end them."""
+    deadline = time.monotonic() + 5
+    for process in processes:
+        process.join(timeout=max(0, deadline - time.monotonic()))
+    for process in processes:
+        if process.is_alive():
+            process.terminate()
+    for process in processes:
+        process.join(timeout=5)
+        if process.is_alive():
+            process.kill()
+
+
+# What a worker sends besides outcomes and the exception that ended it.
+_NEXT_ITEM = "next item"
+_DONE = "done"
+
+
+def _worker_main(
+    connection: Connection,
+    function: Callable[..., Generator[_Outcome, None, None]],
+    args: tuple[Any, ...],
+) -> None:
+    """Main function of a worker process."""
+    # Ctrl-C reaches all processes of the terminal. The main one ends the workers.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    threading.Thread(target=_exit_with_parent, daemon=True).start()
+
+    def items() -> Iterator[Any]:
+        while True:
+            connection.send(_NEXT_ITEM)
+            item = connection.recv()
+            if item is None:
+                return
+            yield item
+
+    try:
+        for outcome in function(*args, items()):
+            connection.send(outcome)
+        # If the operator has left a thread that keeps this process alive, the main
+        # one ends it.
+        connection.send(_DONE)
+    except Exception as exc:
+        logger.debug("worker failed", exc_info=True)
+        try:
+            pickle.loads(pickle.dumps(exc))
+        except Exception:
+            exc = RuntimeError(f"{type(exc).__name__}: {exc}")
+        with suppress(ConnectionError):  # the main process may be gone
+            connection.send(exc)
+
+
+def _exit_with_parent() -> None:
+    """End a worker whose main process was killed.
+
+    It could otherwise overwrite files of a run that was started since.
+    """
+    parent = mp.parent_process()
+    if parent is not None:
+        parent.join()
+        os._exit(1)
+
+
+def _describe_exit(exitcode: int) -> str:
+    if exitcode == -signal.SIGKILL:
+        return (
+            "the system killed a worker process, probably because the memory was used up. "
+            "Use fewer workers (--num-workers) or a smaller model"
+        )
+    return f"a worker process ended before its work was done (exit code {exitcode})"
+
+
+def _run_stage(
+    op_cls: type[Operator],
+    config: OperatorConfig,
+    cuts: CutSet,
+    ctx: RunContext,
+    *,
+    n_workers: int,
+    on_gpu: bool,
+) -> tuple[CutSet, int]:
+    """Run a stage and return its output and the number of input cuts it could skip."""
+    if len(cuts) == 0:
+        return CutSet([]), 0
+    config_json = config.model_dump_json()
+    outcomes: Generator[_Outcome, None, None]
+
+    if not op_cls.parallelizable:
+        discard_progress(ctx.stage_dir)
+        items = [list(cuts)]
+        if on_gpu:
+            outcomes = _in_processes(_run_whole, [(op_cls, config_json, ctx, 0)], items)
+        else:
+            outcomes = _run_whole(op_cls, config_json, ctx, None, items)
+        with closing(outcomes):
+            results, errors = _collect(outcomes)
+        return _finish_stage(ctx, len(cuts), results, errors), 0
+
+    progress = StageProgress(
+        ctx.stage_dir, op_cls=op_cls, config_json=config_json, run_id=ctx.pipeline_run_id
+    )
+    keys = [cut_key(cut, ctx.work_dir) for cut in cuts]
+    done = progress.load(set(keys))
+    todo = [(i, k, cut) for i, (k, cut) in enumerate(zip(keys, cuts, strict=True)) if k not in done]
+    reused = len(keys) - len(todo)
+    if reused:
+        logger.info(
+            "%s: %d of %d cuts are unchanged and already done, %d to process",
+            ctx.stage_name,
+            reused,
+            len(keys),
+            len(todo),
+        )
+
+    workers = [
+        (op_cls, config_json, ctx, i if on_gpu else None, progress.new_file(i))
+        for i in range(min(n_workers, len(todo)))
+    ]
+    if len(workers) == 1 and not on_gpu:
+        outcomes = _run_one_by_one(*workers[0], todo)
+    else:
+        outcomes = _in_processes(_run_one_by_one, workers, todo)
+    with closing(outcomes):  # ends the workers, also if this is interrupted
+        results, errors = _collect(
+            tqdm(outcomes, total=len(todo), desc=ctx.stage_name, unit="cut", disable=not todo)
+        )
+    results.extend((i, done[key]) for i, key in enumerate(keys) if key in done)
+    output = _finish_stage(ctx, len(keys), results, errors)
+    progress.merge()
+    return output, reused
+
+
+def _collect(
+    outcomes: Iterable[_Outcome],
+) -> tuple[list[tuple[int, list[Cut]]], list[dict[str, str]]]:
+    """Separate results from errors."""
+    results: list[tuple[int, list[Cut]]] = []
+    errors: list[dict[str, str]] = []
+    for outcome in outcomes:
+        if isinstance(outcome, dict):
+            errors.append(outcome)
+        else:
+            results.append(outcome)
+    return results, errors
+
+
+# Numeric libraries read these when they are loaded.
+_THREAD_VARS = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
+
+
+@contextmanager
+def _share_cores(n_workers: int) -> Iterator[None]:
+    """Give each worker process that is started inside its share of the CPU cores.
+
+    By default torch and NumPy start one thread per core in every process. Eight
+    workers then have eight times as many threads as there are cores, and the
+    threads wait for each other: ``resample`` took 50 times as long. Values that
+    the user has set are kept.
+    """
+    added = {name: str(max(1, usable_cores() // max(1, n_workers))) for name in _THREAD_VARS}
+    added = {name: value for name, value in added.items() if name not in os.environ}
+    os.environ.update(added)
+    try:
+        yield
+    finally:
+        for name in added:
+            os.environ.pop(name, None)
+
+
+def usable_cores() -> int:
+    """Return the number of CPU cores that this process may use.
+
+    A scheduler such as SLURM often grants only some cores of a machine.
+    """
+    if hasattr(os, "sched_getaffinity"):  # not on macOS
+        return max(1, len(os.sched_getaffinity(0)))
+    return max(1, os.cpu_count() or 1)
+
+
 class CpuPoolExecutor:
-    """Shard a CutSet across a multiprocessing.Pool of CPU workers."""
+    """Share the cuts out to CPU worker processes (spawn context)."""
 
     def __init__(self, num_workers: int) -> None:
         if num_workers < 1:
             raise ValueError(f"num_workers must be >= 1, got {num_workers}")
         self.num_workers = num_workers
+        self.reused = 0
 
     def run(
         self,
@@ -143,46 +423,10 @@ class CpuPoolExecutor:
         cuts: CutSet,
         ctx: RunContext,
     ) -> CutSet:
-        if len(cuts) == 0:
-            return CutSet([])
-
-        config_json = config.model_dump_json()
-        if not op_cls.parallelizable:
-            good, errors = _cpu_worker(
-                op_cls,
-                config_json,
-                ctx,
-                list(cuts),
-                show_progress=True,
-                allow_cut_fallback=False,
-            )
-            return _finish_stage(ctx, len(cuts), good, errors)
-
-        effective_workers = min(self.num_workers, len(cuts))
-        shards = cuts.split(effective_workers)
-
-        if effective_workers == 1:
-            good, errors = _cpu_worker(
-                op_cls,
-                config_json,
-                ctx,
-                list(shards[0]),
-                show_progress=True,
-            )
-            return _finish_stage(ctx, len(cuts), good, errors)
-
-        tasks = [(op_cls, config_json, ctx, list(shard)) for shard in shards]
-
-        ctx_mp = mp.get_context("spawn")
-        with ctx_mp.Pool(effective_workers) as pool:
-            results = pool.starmap(_cpu_worker, tasks)
-
-        merged: list[Any] = []
-        all_errors: list[dict[str, str]] = []
-        for good, errors in results:
-            merged.extend(good)
-            all_errors.extend(errors)
-        return _finish_stage(ctx, len(cuts), merged, all_errors)
+        output, self.reused = _run_stage(
+            op_cls, config, cuts, ctx, n_workers=self.num_workers, on_gpu=False
+        )
+        return output
 
 
 def _physical_gpu(worker_idx: int, visible: str | None) -> str:
@@ -196,82 +440,18 @@ def _physical_gpu(worker_idx: int, visible: str | None) -> str:
     return devices[worker_idx % len(devices)] if devices else str(worker_idx)
 
 
-def _gpu_worker(
-    gpu_id: int,
-    op_cls: type[Operator],
-    config_json: str,
-    ctx: RunContext,
-    cuts_list: list[Any],
-    show_progress: bool = False,
-    progress_position: int | None = None,
-    progress_desc: str | None = None,
-    allow_cut_fallback: bool = True,
-) -> tuple[list[Any], list[dict[str, str]]]:
-    """GPU worker entry point.
-
-    Sets ``CUDA_VISIBLE_DEVICES`` to its assigned id BEFORE torch has any
-    chance to be imported. The operator's ``setup()`` (called after this)
-    can safely ``import torch`` and see only the intended GPU as ``cuda:0``.
-    """
-    import os as _os
-
-    _os.environ["CUDA_VISIBLE_DEVICES"] = _physical_gpu(
-        gpu_id, _os.environ.get("CUDA_VISIBLE_DEVICES")
-    )
-    from dataclasses import replace as _replace
-
-    worker_ctx = _replace(ctx, device="cuda:0")
-
-    config = op_cls.config_cls.model_validate_json(config_json)
-    op = op_cls(config, worker_ctx)
-    op.setup()
-    try:
-        input_cuts = CutSet(cuts_list)
-        if show_progress:
-            input_cuts = input_cuts.with_progress(
-                desc=progress_desc or ctx.stage_name,
-                position=progress_position,
-            )
-        output_cuts = op.process(input_cuts)
-        return list(output_cuts), []
-    except Exception:
-        if not allow_cut_fallback:
-            raise
-        good: list[Any] = []
-        errors: list[dict[str, str]] = []
-        for cut in cuts_list:
-            try:
-                result = op.process(CutSet([cut]))
-                good.extend(list(result))
-            except Exception:
-                tb_lines = traceback.format_exc().strip().split("\n")
-                short = tb_lines[-1]
-                errors.append(
-                    {
-                        "cut_id": cut.id,
-                        "stage": worker_ctx.stage_name,
-                        "error": short,
-                        "traceback": "\n".join(tb_lines[-4:]),
-                    }
-                )
-                logger.warning("cut %s failed on GPU %d: %s", cut.id, gpu_id, short)
-        return good, errors
-    finally:
-        op.teardown()
-
-
 class GpuPoolExecutor:
-    """Shard a CutSet across N GPU-pinned subprocesses.
+    """Share the cuts out to one worker process per GPU.
 
-    Each worker is a fresh ``spawn`` process with ``CUDA_VISIBLE_DEVICES=i``
-    set before any torch import. Operators that need GPUs use ``cuda:0`` in
-    their ``setup()`` — that maps to the correct physical GPU via the env var.
+    Operators that need GPUs use ``cuda:0`` in their ``setup()``, which is the GPU
+    of their worker.
     """
 
     def __init__(self, num_gpus: int) -> None:
         if num_gpus < 1:
             raise ValueError(f"num_gpus must be >= 1, got {num_gpus}")
         self.num_gpus = num_gpus
+        self.reused = 0
 
     def run(
         self,
@@ -280,36 +460,10 @@ class GpuPoolExecutor:
         cuts: CutSet,
         ctx: RunContext,
     ) -> CutSet:
-        if len(cuts) == 0:
-            return CutSet([])
-
-        config_json = config.model_dump_json()
-        if not op_cls.parallelizable:
-            tasks = [(0, op_cls, config_json, ctx, list(cuts), True, 0, ctx.stage_name, False)]
-            ctx_mp = mp.get_context("spawn")
-            with ctx_mp.Pool(1) as pool:
-                results = pool.starmap(_gpu_worker, tasks)
-            good, errors = results[0]
-            return _finish_stage(ctx, len(cuts), good, errors)
-
-        effective_workers = min(self.num_gpus, len(cuts))
-        shards = cuts.split(effective_workers)
-
-        tasks = []
-        for gpu_id, shard in enumerate(shards):
-            desc = ctx.stage_name if effective_workers == 1 else f"{ctx.stage_name}:gpu{gpu_id}"
-            tasks.append((gpu_id, op_cls, config_json, ctx, list(shard), True, gpu_id, desc, True))
-
-        ctx_mp = mp.get_context("spawn")
-        with ctx_mp.Pool(effective_workers) as pool:
-            results = pool.starmap(_gpu_worker, tasks)
-
-        merged: list[Any] = []
-        all_errors: list[dict[str, str]] = []
-        for good, errors in results:
-            merged.extend(good)
-            all_errors.extend(errors)
-        return _finish_stage(ctx, len(cuts), merged, all_errors)
+        output, self.reused = _run_stage(
+            op_cls, config, cuts, ctx, n_workers=self.num_gpus, on_gpu=True
+        )
+        return output
 
 
 # Room for one worker's model, e.g. Whisper large-v3 in int8.

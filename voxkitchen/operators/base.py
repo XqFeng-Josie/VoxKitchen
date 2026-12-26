@@ -8,9 +8,10 @@ Every VoxKitchen operator subclasses ``Operator`` and declares:
 
 Operators may override ``setup()`` and ``teardown()`` for model loading/release.
 They may also override the class variables ``device`` (``"cpu"`` | ``"gpu"``),
-``parallelizable`` (whether the executor may shard the input CutSet across
-workers; set this to ``False`` for batch exporters that write one shared output
-directory), ``produces_audio`` (whether the operator creates new audio files on
+``parallelizable`` (whether each cut can be processed on its own; the executor
+then spreads the cuts over workers and calls ``process`` with one cut at a time.
+Set this to ``False`` for operators that compare cuts or write one shared output,
+which then get all cuts in one call), ``produces_audio`` (whether the operator creates new audio files on
 disk), ``reads_audio_bytes`` (whether downstream stages need to read audio
 samples from this stage's outputs), and ``required_extras`` (names of pyproject
 optional-dependencies groups this operator needs).
@@ -92,7 +93,14 @@ class Operator(ABC):
 
     @abstractmethod
     def process(self, cuts: CutSet) -> CutSet:
-        """Transform a CutSet into a new CutSet. Must be implemented."""
+        """Transform a CutSet into a new CutSet. Must be implemented.
+
+        ``cuts`` has a single cut unless ``parallelizable`` is ``False``. The result
+        for a cut is saved and used again when the same cut comes back in a later
+        run, so it may depend only on the cut, the config and the code. Name files
+        after the cut id, put them in ``self.ctx.stage_dir``, and refer to them in
+        the returned cut (its recording, or a path in ``custom``).
+        """
 
     def dynamic_reads(self) -> list[str]:
         """Extra required-read tokens derived from this operator's config.

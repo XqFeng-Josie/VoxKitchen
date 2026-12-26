@@ -5,6 +5,9 @@ from __future__ import annotations
 import glob
 import json
 import re
+import signal
+import sys
+from collections import Counter
 from pathlib import Path
 
 import typer
@@ -13,6 +16,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from voxkitchen.cli.hints import local_requirements_report, recommend_docker_tag
+from voxkitchen.operators.quality.quality_score_filter import failed_conditions
 from voxkitchen.pipeline.checkpoint import (
     load_run_snapshot,
     stage_dir_name,
@@ -21,6 +25,7 @@ from voxkitchen.pipeline.checkpoint import (
 from voxkitchen.pipeline.loader import PipelineLoadError, load_pipeline_spec
 from voxkitchen.pipeline.runner import StageFailedError, run_pipeline
 from voxkitchen.pipeline.spec import PipelineSpec
+from voxkitchen.schema.cutset import CutSet
 
 
 def _print_dry_run(
@@ -28,7 +33,7 @@ def _print_dry_run(
 ) -> bool:
     """Validate the pipeline and print a stage summary. Returns True if valid."""
     from voxkitchen.cli.hints import format_recommended_image_hint
-    from voxkitchen.cli.validate import validate_stage_args
+    from voxkitchen.cli.validate import find_arg_errors
     from voxkitchen.runtime.schemas import load_op_schemas
 
     rprint(f"\n[bold]{spec.name}[/bold]  (dry-run)")
@@ -44,9 +49,8 @@ def _print_dry_run(
         rprint(f"  [yellow]warning:[/yellow] {warning}")
 
     schemas = load_op_schemas()
-    errors: list[str] = []
+    errors, validation_results = find_arg_errors(spec)
     schema_checked: list[str] = []
-    validation_results = []
     t = Table(title="Stages")
     t.add_column("#", justify="right")
     t.add_column("Name")
@@ -54,11 +58,7 @@ def _print_dry_run(
     t.add_column("Device")
     t.add_column("Args")
     has_gpu_pref = False
-    for i, stage in enumerate(spec.stages):
-        result = validate_stage_args(stage.op, stage.args, schemas)
-        validation_results.append(result)
-        if result.error is not None:
-            errors.append(f"stage {i} ({stage.name}): {result.error}")
+    for i, (stage, result) in enumerate(zip(spec.stages, validation_results, strict=True)):
         if result.validator == "schema" and result.device != "?":
             schema_checked.append(stage.op)
         if result.device == "gpu":
@@ -96,7 +96,7 @@ def _print_dry_run(
 
     if errors:
         for err in errors:
-            rprint(f"  [red]error:[/red] {err}")
+            rprint(f"  [red]error:[/red] {escape(err)}")
         rprint(
             "[dim]Tip: run `vkit validate <yaml>` for schema-only checks, "
             "or `vkit docker doctor` to inspect the Docker image.[/dim]"
@@ -257,6 +257,15 @@ def run_command(
             )
             raise typer.Exit(code=1)
 
+    from voxkitchen.cli.validate import find_arg_errors
+
+    if arg_errors := find_arg_errors(spec)[0]:
+        for err in arg_errors:
+            rprint(f"[red]error:[/red] {escape(err)}")
+        raise typer.Exit(code=1)
+
+    # As with Ctrl-C, so that no worker goes on alone after `kill`, `timeout` or SLURM.
+    signal.signal(signal.SIGTERM, lambda _signal, _frame: sys.exit(143))
     try:
         run_pipeline(
             spec,
@@ -268,12 +277,15 @@ def run_command(
         # Exit code 1 = runtime failure (file missing, model error, bad data).
         # Code 2 across the rest of the CLI is reserved for "invocation is
         # malformed" (unknown flag, missing docker, unknown category).
+        if exc.stage_name == "ingest":  # nothing has run yet
+            rprint(f"[red]ingest failed:[/red] {escape(str(exc.cause))}")
+            raise typer.Exit(code=1) from exc
         rprint(f"[red]stage failed:[/red] {escape(str(exc))}")
-        _print_resume_hint(spec)
+        _print_resume_hint(spec, resume_from)
         raise typer.Exit(code=1) from exc
     except KeyboardInterrupt:
         rprint("[yellow]interrupted[/yellow]")
-        _print_resume_hint(spec)
+        _print_resume_hint(spec, resume_from)
         raise typer.Exit(code=130) from None
 
     _print_completion(spec, stop_at=stop_at)
@@ -292,10 +304,15 @@ def _docker_tag_for(spec: PipelineSpec) -> str:
     return recommend_docker_tag(extras)
 
 
-def _print_resume_hint(spec: PipelineSpec) -> None:
-    rprint(f"  completed stages are kept in {spec.work_dir}")
-    flag = " with --resume" if spec.run_id and spec.run_id in spec.work_dir else ""
-    rprint(f"  run the same command again{flag} to continue from there")
+def _print_resume_hint(spec: PipelineSpec, resume_from: str | None) -> None:
+    rprint(f"  finished work is kept in {spec.work_dir}")
+    changes = []
+    if resume_from is not None:
+        changes.append("without --resume-from")
+    if spec.run_id and spec.run_id in spec.work_dir:
+        changes.append("with --resume")
+    how = f" {' and '.join(changes)}" if changes else ""
+    rprint(f"  run the same command again{how} to continue from there")
 
 
 def _read_stage_stats(stage_dir: Path) -> dict[str, object] | None:
@@ -325,27 +342,9 @@ def _print_completion(spec: PipelineSpec, *, stop_at: str | None) -> None:
     final_manifest = final_stage_dir / "cuts.jsonl.gz"
     report = work_dir / "report.html"
 
-    # Detect the 100%-drop case: ingest produced cuts but the final stage
-    # output zero. Almost always means an operator silently swallowed every
-    # cut (try/except in process()) — surface it before the green banner
-    # so users don't get a misleading "complete" with no data.
-    first_stage_dir = work_dir / stage_dir_name(0, stage_names[0])
-    first_stats = _read_stage_stats(first_stage_dir)
-    final_stats = _read_stage_stats(final_stage_dir)
-    if first_stats is not None and final_stats is not None:
-        cuts_in_raw = first_stats.get("cuts_in", 0)
-        cuts_out_raw = final_stats.get("cuts_out", 0)
-        if (
-            isinstance(cuts_in_raw, int)
-            and isinstance(cuts_out_raw, int)
-            and cuts_in_raw > 0
-            and cuts_out_raw == 0
-        ):
-            rprint(
-                f"[yellow]⚠ warning:[/yellow] all {cuts_in_raw} input cuts were "
-                f"dropped — likely an operator silently failed. Check "
-                f"`vkit inspect errors {work_dir}` and per-stage `_stats.json`."
-            )
+    # Say it before the green banner: "complete" with no data is misleading.
+    if explanation := _explain_empty_result(spec, work_dir, stage_names[: final_idx + 1]):
+        rprint(f"[yellow]⚠ warning:[/yellow] {escape(explanation)}")
 
     if stop_at:
         rprint(f"[green]stopped after stage[/green] {stop_at}")
@@ -370,6 +369,37 @@ def _print_completion(spec: PipelineSpec, *, stop_at: str | None) -> None:
             "  load HF audio arrays with `torchcodec` installed, or use "
             "`datasets.Audio(decode=False)` for metadata/bytes-only reads"
         )
+
+
+def _explain_empty_result(spec: PipelineSpec, work_dir: Path, stage_names: list[str]) -> str | None:
+    """Say which stage removed the last cuts and why, or None if cuts are left."""
+    for idx, name in enumerate(stage_names):
+        stage_dir = work_dir / stage_dir_name(idx, name)
+        stats = _read_stage_stats(stage_dir)
+        if stats is None:
+            return None
+        n_in, n_out = stats.get("cuts_in", 0), stats.get("cuts_out", 0)
+        if n_in == 0 and idx == 0:
+            return "no input: the ingest found no recordings"
+        if n_in and n_out == 0:
+            break
+    else:
+        return None
+
+    stage = spec.stages[idx]
+    message = f"stage {name!r} ({stage.op}) dropped all {n_in} cuts."
+    if (stage_dir / "_errors.jsonl").exists():
+        return f"{message} See `vkit inspect errors {work_dir}`."
+    if stage.op == "quality_score_filter" and idx > 0:
+        before = work_dir / stage_dir_name(idx - 1, stage_names[idx - 1]) / "cuts.jsonl.gz"
+        failed = Counter(
+            condition
+            for cut in CutSet.from_jsonl_gz(before, lazy=True)
+            for condition in failed_conditions(stage.args["conditions"], cut)
+        )
+        counts = ", ".join(f"`{cond}` ({n})" for cond, n in failed.most_common())
+        return f"{message} Conditions they failed: {counts}."
+    return message
 
 
 def _pack_huggingface_output_dir(spec: PipelineSpec, *, max_stage_idx: int) -> Path | None:

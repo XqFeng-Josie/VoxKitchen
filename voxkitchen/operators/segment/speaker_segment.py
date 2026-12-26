@@ -101,20 +101,22 @@ class SpeakerSegmentOperator(Operator):
         *(f"custom.{key}" for key in SEGMENT_DROPS if key != "word_alignments"),
     ]
 
+    _warned_about_labels = False
+
     def process(self, cuts: CutSet) -> CutSet:
         out: list[Cut] = []
         for cut in cuts:
             out.extend(self._segment_cut(cut))
         for clip in out:
             speaker = clip.supervisions[0].speaker or ""
-            if _FILE_LOCAL_LABEL.fullmatch(speaker):
+            if not self._warned_about_labels and _FILE_LOCAL_LABEL.fullmatch(speaker):
+                self._warned_about_labels = True
                 logger.warning(
                     "speaker label %r (cut %s) says nothing about the recording: if several "
                     "recordings use it, different people get the same label",
                     speaker,
                     clip.id,
                 )
-                break
         return CutSet(out)
 
     def _segment_cut(self, cut: Cut) -> list[Cut]:

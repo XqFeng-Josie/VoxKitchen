@@ -21,8 +21,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import shutil
 import time
 from collections import Counter
 from dataclasses import replace
@@ -31,7 +29,7 @@ from pathlib import Path
 
 import yaml
 
-from voxkitchen.ingest import get_ingest_source
+from voxkitchen.ingest import get_ingest_source, ingest_config
 from voxkitchen.operators.registry import UnknownOperatorError, get_operator
 from voxkitchen.pipeline.checkpoint import (
     adopt_unmarked_stages,
@@ -45,8 +43,15 @@ from voxkitchen.pipeline.checkpoint import (
     write_success_marker,
 )
 from voxkitchen.pipeline.context import RunContext
-from voxkitchen.pipeline.executor import make_executor
+from voxkitchen.pipeline.executor import make_executor, usable_cores
 from voxkitchen.pipeline.gc import compute_gc_plan, empty_trash, run_gc
+from voxkitchen.pipeline.progress import (
+    cut_key,
+    discard_progress,
+    prepare_stage_dir,
+    read_input_keys,
+    write_input_keys,
+)
 from voxkitchen.pipeline.spec import PipelineSpec, StageSpec
 from voxkitchen.runtime.dispatch import StageDispatchFailure, dispatch_stage_to_env
 from voxkitchen.runtime.env_resolver import current_env, resolve_env
@@ -67,7 +72,7 @@ class StageFailedError(RuntimeError):
 
 def _default_num_cpu_workers() -> int:
     """Choose the default CPU parallelism when YAML leaves it as null."""
-    return max(1, os.cpu_count() or 1)
+    return usable_cores()
 
 
 def _run_stage_in_process(
@@ -98,13 +103,14 @@ def _run_stage_in_process(
         stage_name=stage.name,
     )
     result.to_jsonl_gz(stage_dir / "cuts.jsonl.gz", header)
-    _write_stage_stats(
+    write_stage_stats(
         stage_dir=stage_dir,
         stage_name=stage.name,
         operator=stage.op,
         wall_time=wall_time,
         cuts_in=n_input,
         cuts_out=len(result),
+        cuts_reused=executor.reused,
     )
     return result
 
@@ -174,7 +180,7 @@ def _run_stage_in_subprocess(
     return CutSet.from_jsonl_gz(output_path)
 
 
-def _write_stage_stats(
+def write_stage_stats(
     *,
     stage_dir: Path,
     stage_name: str,
@@ -182,17 +188,27 @@ def _write_stage_stats(
     wall_time: float,
     cuts_in: int,
     cuts_out: int,
+    cuts_reused: int,
+    env: str | None = None,
 ) -> None:
-    """Write per-stage execution statistics to _stats.json."""
-    throughput = cuts_out / wall_time if wall_time > 0 else 0.0
-    stats = {
+    """Write per-stage execution statistics to _stats.json.
+
+    ``cuts_reused`` of the ``cuts_in`` had results from an earlier attempt. The
+    throughput leaves them out, assuming that they have the usual share of the output.
+    """
+    share_done = (cuts_in - cuts_reused) / cuts_in if cuts_in else 0.0
+    throughput = cuts_out * share_done / wall_time if wall_time > 0 else 0.0
+    stats: dict[str, object] = {
         "stage_name": stage_name,
         "operator": operator,
         "wall_time_seconds": round(wall_time, 2),
         "cuts_in": cuts_in,
         "cuts_out": cuts_out,
+        "cuts_reused": cuts_reused,
         "throughput_cuts_per_sec": round(throughput, 2),
     }
+    if env is not None:
+        stats["env"] = env
     (stage_dir / "_stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
 
 
@@ -256,6 +272,11 @@ def run_pipeline(
             stop_at, ValueError(f"unknown stage {stop_at!r}, available: {stage_names}")
         )
     start_idx = _resolve_start_index(spec, work_dir, stage_names, fingerprints, resume_from)
+    ingested: CutSet | None = None
+    if start_idx > 0:
+        ingested = _changed_input(spec, base_ctx)
+        if ingested is not None:
+            start_idx = 0
     if stop_at is not None and stage_names.index(stop_at) < start_idx:
         logger.info("stage %s already complete in %s, nothing to run", stop_at, work_dir)
         return
@@ -270,7 +291,7 @@ def run_pipeline(
 
     if start_idx == 0:
         # Fresh run — perform ingest
-        current_cuts = _run_ingest(spec, base_ctx)
+        current_cuts = _run_ingest(spec, base_ctx) if ingested is None else ingested
         _check_unique_ids(current_cuts, stage_name="ingest", fatal=True)
         _check_input_survives(spec, current_cuts, work_dir)
     else:
@@ -290,21 +311,24 @@ def run_pipeline(
         current_cuts = CutSet.from_jsonl_gz(prev_manifest)
 
     _write_run_snapshot(work_dir, spec, run_id)
+    if resume_from is not None:
+        for idx in range(stage_names.index(resume_from), len(stage_names)):
+            discard_progress(work_dir / stage_dir_name(idx, stage_names[idx]))
     if start_idx < len(stage_names):
         invalidate_stages(work_dir, start_idx)
+    if start_idx == 0:  # not earlier: old results must not pass for those of this input
+        write_input_keys(work_dir, {cut.id: cut_key(cut, work_dir) for cut in current_cuts})
 
     # Execute remaining stages
     for idx in range(start_idx, len(spec.stages)):
         stage = spec.stages[idx]
         stage_ctx = replace(base_ctx, stage_index=idx, stage_name=stage.name)
         stage_dir = stage_ctx.stage_dir
-        # Remove everything an interrupted or outdated attempt left behind. An
-        # operator that receives no cuts does not run, so an old export would
-        # otherwise stay and look like the result of this run.
-        shutil.rmtree(stage_dir, ignore_errors=True)
-        stage_dir.mkdir(parents=True)
-
         n_input = len(current_cuts)
+        # Remove what an interrupted or outdated attempt left behind, except for
+        # results of single cuts. An operator that receives no cuts does not run, so
+        # an old export would otherwise stay and look like the result of this run.
+        prepare_stage_dir(stage_dir)
         try:
             target_env = resolve_env(stage.op)
         except Exception as exc:
@@ -438,6 +462,47 @@ def _resolve_start_index(
         )
         start_idx = prev
     return start_idx
+
+
+def _changed_input(spec: PipelineSpec, ctx: RunContext) -> CutSet | None:
+    """Ingest again and return the cuts if they differ from those of the last run.
+
+    None also if this cannot be told. Results are not thrown away because a disk
+    is not mounted or the recordings were deleted to save space.
+    """
+    before = read_input_keys(ctx.work_dir)
+    if spec.ingest.source == "recipe":  # a fixed corpus
+        return None
+    if before is None:
+        logger.warning(
+            "%s was made by an older version, so new recordings cannot be noticed. "
+            "If you have added some, use --resume-from %s",
+            ctx.work_dir,
+            spec.stages[0].name,
+        )
+        return None
+    try:
+        cuts = _run_ingest(spec, ctx)
+        now = {cut.id: cut_key(cut, ctx.work_dir) for cut in cuts}
+    except Exception as exc:
+        logger.warning("cannot check the input for changes, using the earlier results: %s", exc)
+        return None
+    if now == before:
+        return None
+    if not now:
+        logger.warning("the input is empty now, using the earlier results")
+        return None
+    new = len(now.keys() - before.keys())
+    removed = len(before.keys() - now.keys())
+    changed = sum(before.get(cut_id, key) != key for cut_id, key in now.items())
+    logger.info(
+        "the input has changed (%d new, %d changed, %d removed): running all stages again "
+        "for these recordings",
+        new,
+        changed,
+        removed,
+    )
+    return cuts
 
 
 def _needs_audio(spec: PipelineSpec, start_idx: int) -> bool:
@@ -575,13 +640,11 @@ def _check_no_old_export(stage: StageSpec) -> None:
 
 
 def _run_ingest(spec: PipelineSpec, ctx: RunContext) -> CutSet:
-    source_cls = get_ingest_source(spec.ingest.source)
-    args = dict(spec.ingest.args)
-    if spec.ingest.recipe is not None:
-        args.setdefault("recipe", spec.ingest.recipe)
-    config = source_cls.config_cls.model_validate(args)
-    source = source_cls(config, ctx)
-    return source.run()
+    try:
+        source_cls = get_ingest_source(spec.ingest.source)
+        return source_cls(ingest_config(spec.ingest), ctx).run()
+    except Exception as exc:
+        raise StageFailedError("ingest", exc) from exc
 
 
 def _extract_run_id(work_dir_str: str) -> str:

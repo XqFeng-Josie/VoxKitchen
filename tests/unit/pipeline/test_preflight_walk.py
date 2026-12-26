@@ -134,6 +134,34 @@ def test_dir_with_reference_glob_seeds_reference_text():
     assert not any("custom.reference_text" in w for w in result.warnings)
 
 
+def _spec_with_transcripts(pattern, *stages):
+    spec = _spec(*stages)
+    spec.ingest.args["transcript_glob"] = pattern
+    return spec
+
+
+def test_dir_with_transcript_glob_needs_no_asr():
+    pack = StageSpec(name="pack", op="pack_finetune", args={"target": "f5-tts"})
+    assert preflight_spec(_spec_with_transcripts("*.srt", pack)).errors == []
+    assert any("supervisions.text" in e for e in preflight_spec(_spec(pack)).errors)
+
+
+def test_segmenter_after_transcript_glob_loses_the_text():
+    spec = _spec_with_transcripts(
+        "*.srt",
+        StageSpec(name="vad", op="silero_vad"),
+        StageSpec(name="pack", op="pack_finetune", args={"target": "f5-tts"}),
+    )
+    assert any("supervisions.text" in e for e in preflight_spec(spec).errors)
+
+
+def test_only_webvtt_transcripts_can_name_speakers():
+    pack = StageSpec(name="pack", op="pack_finetune", args={"target": "cosyvoice"})
+    assert preflight_spec(_spec_with_transcripts("*.vtt", pack)).errors == []
+    errors = preflight_spec(_spec_with_transcripts("*.txt", pack)).errors
+    assert any("supervisions.speaker" in e for e in errors)
+
+
 def test_manifest_ingest_seeds_metrics_and_custom():
     # A manifest loads a previously-built CutSet that may already carry computed
     # metrics/custom; re-filtering on them must NOT false-error.

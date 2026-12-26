@@ -45,6 +45,11 @@ def _eval_condition(condition: str, cut: Cut) -> bool:
     return bool(_OPS[op_str](actual, value))
 
 
+def failed_conditions(conditions: list[str], cut: Cut) -> list[str]:
+    """Return the conditions that ``cut`` does not satisfy."""
+    return [cond for cond in conditions if not _eval_condition(cond, cut)]
+
+
 class QualityScoreFilterConfig(OperatorConfig):
     conditions: list[str]  # e.g. ["metrics.snr > 10", "duration > 0.5"]
 

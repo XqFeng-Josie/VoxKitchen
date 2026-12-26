@@ -30,7 +30,9 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
+import threading
 import time
 import traceback
 from dataclasses import fields
@@ -88,6 +90,7 @@ def run_stage(
     import voxkitchen.operators  # noqa: F401  (side effect)
     from voxkitchen.operators.registry import MissingExtrasError, UnknownOperatorError, get_operator
     from voxkitchen.pipeline.executor import make_executor
+    from voxkitchen.pipeline.runner import write_stage_stats
     from voxkitchen.schema.cutset import CutSet
     from voxkitchen.schema.io import SCHEMA_VERSION, HeaderRecord
 
@@ -135,16 +138,16 @@ def run_stage(
     )
     cuts_out.to_jsonl_gz(output_path, header)
 
-    stats = {
-        "stage_name": ctx.stage_name,
-        "operator": op_name,
-        "wall_time_seconds": round(wall_time, 2),
-        "cuts_in": n_input,
-        "cuts_out": len(cuts_out),
-        "throughput_cuts_per_sec": round(len(cuts_out) / wall_time, 2) if wall_time > 0 else 0.0,
-        "env": _current_env_name(),
-    }
-    (output_path.parent / "_stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
+    write_stage_stats(
+        stage_dir=output_path.parent,
+        stage_name=ctx.stage_name,
+        operator=op_name,
+        wall_time=wall_time,
+        cuts_in=n_input,
+        cuts_out=len(cuts_out),
+        cuts_reused=executor.reused,
+        env=_current_env_name(),
+    )
     return 0
 
 
@@ -152,6 +155,16 @@ def _current_env_name() -> str:
     from voxkitchen.runtime.env_resolver import current_env
 
     return current_env()
+
+
+def _exit_with_parent(parent: int) -> None:
+    """End this process when the pipeline runner that started it was killed.
+
+    It could otherwise overwrite files of a run that was started since.
+    """
+    while os.getppid() == parent:
+        time.sleep(1)
+    os._exit(1)
 
 
 def main() -> int:
@@ -167,6 +180,7 @@ def main() -> int:
         level=logging.INFO,
         format="[%(name)s] %(levelname)s %(message)s",
     )
+    threading.Thread(target=_exit_with_parent, args=(os.getppid(),), daemon=True).start()
     return run_stage(
         op_name=args.op,
         config_json=args.config_json,

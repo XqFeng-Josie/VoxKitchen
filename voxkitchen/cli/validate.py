@@ -19,14 +19,17 @@ from typing import Any
 
 import typer
 from rich import print as rprint
+from rich.markup import escape
 
 from voxkitchen.cli.hints import (
     format_missing_operator_hint,
     format_recommended_image_hint,
     recommend_docker_tag,
 )
+from voxkitchen.ingest import get_ingest_source, ingest_config
 from voxkitchen.operators.registry import UnknownOperatorError, get_operator
 from voxkitchen.pipeline.loader import PipelineLoadError, load_pipeline_spec
+from voxkitchen.pipeline.spec import PipelineSpec
 from voxkitchen.runtime.schemas import load_op_schemas
 
 
@@ -195,6 +198,24 @@ def validate_stage_args(
     )
 
 
+def find_arg_errors(spec: PipelineSpec) -> tuple[list[str], list[StageValidation]]:
+    """Check the arguments of the ingest and of all stages, and that the operators exist."""
+    errors: list[str] = []
+    try:
+        ingest_config(spec.ingest)
+    except ValueError as exc:
+        allowed = list(get_ingest_source(spec.ingest.source).config_cls.model_fields)
+        errors.append(
+            f"ingest: invalid args:{_format_pydantic_errors(exc, allowed_fields=allowed)}"
+        )
+    schemas = load_op_schemas()
+    results = [validate_stage_args(stage.op, stage.args, schemas) for stage in spec.stages]
+    for i, (stage, result) in enumerate(zip(spec.stages, results, strict=True)):
+        if result.error is not None:
+            errors.append(f"stage {i} ({stage.name}): {result.error}")
+    return errors, results
+
+
 def validate_command(pipeline: Path, *, preflight: bool = True, tag: str | None = None) -> None:
     """Validate a pipeline YAML without executing it."""
     try:
@@ -204,18 +225,10 @@ def validate_command(pipeline: Path, *, preflight: bool = True, tag: str | None 
         raise typer.Exit(code=1) from exc
 
     schemas = load_op_schemas()
-    errors: list[str] = []
-
-    results: list[StageValidation] = []
-    for stage in spec.stages:
-        result = validate_stage_args(stage.op, stage.args, schemas)
-        results.append(result)
-        if result.error is not None:
-            errors.append(f"stage {stage.name!r}: {result.error}")
-
+    errors, results = find_arg_errors(spec)
     if errors:
         for e in errors:
-            rprint(f"[red]error:[/red] {e}")
+            rprint(f"[red]error:[/red] {escape(e)}")
         rprint(
             "[dim]Tip: use `vkit docker run <yaml> --dry-run` to validate "
             "inside the selected image, or `vkit docker doctor` to check it.[/dim]"

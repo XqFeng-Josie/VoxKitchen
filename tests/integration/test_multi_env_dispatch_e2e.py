@@ -21,7 +21,10 @@ from __future__ import annotations
 
 import json
 import os
+import select
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -29,6 +32,8 @@ from voxkitchen.pipeline.loader import load_pipeline_spec
 from voxkitchen.pipeline.runner import run_pipeline
 from voxkitchen.runtime import env_resolver
 from voxkitchen.schema.cutset import CutSet
+from voxkitchen.schema.io import SCHEMA_VERSION, HeaderRecord
+from voxkitchen.utils.time import now_utc
 
 from tests.fake_env import install_fake_python
 
@@ -112,6 +117,25 @@ stages:
     # Cut contents round-trip through both stages unchanged.
     final = CutSet.from_jsonl_gz(local_dir / "cuts.jsonl.gz")
     assert sorted(c.id for c in final) == [f"c{i}" for i in range(5)]
+
+    # The other environment reuses its results if the input changes.
+    header = HeaderRecord(
+        schema_version=SCHEMA_VERSION,
+        created_at=now_utc(),
+        pipeline_run_id="run-cross-env",
+        stage_name="input",
+    )
+    fewer = [c for c in CutSet.from_jsonl_gz(sample_manifest_path) if c.id != "c1"]
+    CutSet(fewer).to_jsonl_gz(sample_manifest_path, header)
+    run_pipeline(spec)
+    disp_stats = json.loads((disp_dir / "_stats.json").read_text())
+    assert (disp_stats["env"], disp_stats["cuts_in"], disp_stats["cuts_reused"]) == (
+        "sandbox",
+        4,
+        4,
+    )
+    final = CutSet.from_jsonl_gz(local_dir / "cuts.jsonl.gz")
+    assert [c.id for c in final] == ["c0", "c2", "c3", "c4"]
 
 
 def test_cross_env_subprocess_failure_surfaces_as_stage_failed(
@@ -212,3 +236,33 @@ def test_stage_runner_binary_entry_point(tmp_path: Path, sample_manifest_path: P
     stats = json.loads(stats_path.read_text())
     assert stats["operator"] == "identity"
     assert stats["env"] == "core"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a named pipe")
+def test_stage_in_another_env_ends_with_the_main_process(tmp_path: Path) -> None:
+    """Otherwise it writes into the directory while the next run uses it."""
+    # The stage waits for its input here, so it is still running when the main process dies.
+    cuts = tmp_path / "cuts.jsonl.gz"
+    os.mkfifo(cuts)
+    stage = [sys.executable, "-m", "voxkitchen.runtime.stage_runner", "--op", "identity"]
+    stage += ["--config-json", "{}", "--input", str(cuts), "--output", str(tmp_path / "o/c.gz")]
+    ctx = {"work_dir": str(tmp_path), "pipeline_run_id": "r", "stage_index": 0}
+    ctx |= {"stage_name": "s", "num_gpus": 0, "num_cpu_workers": 1, "gc_mode": "keep"}
+    stage += ["--ctx-json", json.dumps({**ctx, "device": "cpu"})]
+    main = subprocess.Popen([sys.executable, "-c", f"import subprocess; subprocess.run({stage})"])
+
+    deadline = time.monotonic() + 60
+    pipe = None
+    while pipe is None and time.monotonic() < deadline:
+        try:
+            pipe = os.open(cuts, os.O_WRONLY | os.O_NONBLOCK)
+        except OSError:  # nobody reads yet
+            time.sleep(0.1)
+    assert pipe is not None and main.poll() is None
+    main.kill()
+    main.wait()
+
+    reader_is_gone = select.poll()
+    reader_is_gone.register(pipe, select.POLLERR | select.POLLHUP)
+    assert reader_is_gone.poll(20_000)
+    os.close(pipe)

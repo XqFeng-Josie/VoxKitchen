@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
 import voxkitchen.cli.run as run_module
 from typer.testing import CliRunner
 from voxkitchen.cli.main import app
@@ -402,13 +403,59 @@ stages:
     assert result.exit_code == 0, result.output
     # The warning must appear before 'pipeline complete'
     output = result.output
-    assert "all 3 input cuts were dropped" in output, (
-        f"expected an all-cuts-dropped warning, got:\n{output}"
-    )
+    warning = "stage 'filter' (duration_filter) dropped all 3 cuts"
+    assert warning in output, f"expected an all-cuts-dropped warning, got:\n{output}"
     # Warning must precede the completion line
-    warn_idx = output.index("all 3 input cuts were dropped")
+    warn_idx = output.index(warning)
     complete_idx = output.index("pipeline complete")
     assert warn_idx < complete_idx, "warning must appear before 'pipeline complete'"
+
+
+def test_an_empty_result_names_the_filter_conditions(tmp_path: Path) -> None:
+    """Regression: it blamed a silent operator failure, and `inspect errors` was empty."""
+    _seed_manifest(tmp_path / "in.jsonl.gz", n=3)
+    yaml_path = tmp_path / "p.yaml"
+    yaml_path.write_text(
+        f"""\
+version: "0.1"
+name: strict-filter
+work_dir: {tmp_path / "work"}
+ingest: {{ source: manifest, args: {{ path: {tmp_path / "in.jsonl.gz"} }} }}
+stages:
+  - {{ name: identity, op: identity }}
+  - {{ name: filter, op: quality_score_filter, args: {{ conditions: ["duration > 0", "duration > 900"] }} }}
+  - {{ name: pack, op: identity }}
+""",
+        encoding="utf-8",
+    )
+    result = CliRunner().invoke(app, ["run", str(yaml_path)])
+    output = " ".join(result.output.split())
+    assert "stage 'filter' (quality_score_filter) dropped all 3 cuts" in output
+    assert "Conditions they failed: `duration > 900` (3)." in output
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ("{ root: ./missing }", "ingest failed: audio directory not found"),
+        ("{ rot: ./data }", "unknown arg: rot (did you mean: root?)"),
+    ],
+)
+def test_wrong_ingest_args_give_a_short_error(tmp_path: Path, args: str, message: str) -> None:
+    """Regression: a traceback of 60 lines, and `vkit validate` said "valid"."""
+    yaml_path = tmp_path / "p.yaml"
+    yaml_path.write_text(
+        f'version: "0.1"\nname: p\nwork_dir: {tmp_path / "work"}\n'
+        f"ingest: {{ source: dir, args: {args} }}\nstages: [{{ name: a, op: identity }}]\n",
+        encoding="utf-8",
+    )
+    result = CliRunner().invoke(app, ["run", str(yaml_path)])
+    assert result.exit_code == 1
+    assert message in " ".join(result.output.split())
+    assert len(result.output.splitlines()) < 8
+    for command in (["validate"], ["run", "--dry-run"]):
+        checked = CliRunner().invoke(app, [*command, str(yaml_path)])
+        assert (checked.exit_code == 1) == ("unknown arg" in message), checked.output
 
 
 def test_resume_ignores_runs_of_other_pipelines(tmp_path: Path) -> None:

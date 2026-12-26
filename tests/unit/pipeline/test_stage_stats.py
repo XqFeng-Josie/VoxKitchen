@@ -7,19 +7,20 @@ from pathlib import Path
 
 
 def test_stats_json_written_after_stage(tmp_path: Path) -> None:
-    """Verify that _write_stage_stats produces valid JSON with required keys."""
-    from voxkitchen.pipeline.runner import _write_stage_stats
+    """Verify that write_stage_stats produces valid JSON with required keys."""
+    from voxkitchen.pipeline.runner import write_stage_stats
 
     stage_dir = tmp_path / "01_vad"
     stage_dir.mkdir()
 
-    _write_stage_stats(
+    write_stage_stats(
         stage_dir=stage_dir,
         stage_name="vad",
         operator="silero_vad",
         wall_time=12.345,
         cuts_in=100,
         cuts_out=847,
+        cuts_reused=0,
     )
 
     stats_path = stage_dir / "_stats.json"
@@ -33,37 +34,39 @@ def test_stats_json_written_after_stage(tmp_path: Path) -> None:
 
 
 def test_stats_json_includes_throughput(tmp_path: Path) -> None:
-    from voxkitchen.pipeline.runner import _write_stage_stats
+    from voxkitchen.pipeline.runner import write_stage_stats
 
     stage_dir = tmp_path / "01_vad"
     stage_dir.mkdir()
 
-    _write_stage_stats(
+    write_stage_stats(
         stage_dir=stage_dir,
         stage_name="vad",
         operator="silero_vad",
         wall_time=10.0,
         cuts_in=100,
         cuts_out=200,
+        cuts_reused=50,
     )
 
     stats = json.loads((stage_dir / "_stats.json").read_text())
-    assert stats["throughput_cuts_per_sec"] == 20.0  # 200 / 10
+    assert stats["throughput_cuts_per_sec"] == 10.0  # half of the 200 were made in these 10 s
 
 
 def test_stats_json_zero_time_no_division_error(tmp_path: Path) -> None:
-    from voxkitchen.pipeline.runner import _write_stage_stats
+    from voxkitchen.pipeline.runner import write_stage_stats
 
     stage_dir = tmp_path / "01_fast"
     stage_dir.mkdir()
 
-    _write_stage_stats(
+    write_stage_stats(
         stage_dir=stage_dir,
         stage_name="fast",
         operator="identity",
         wall_time=0.0,
         cuts_in=5,
         cuts_out=5,
+        cuts_reused=0,
     )
 
     stats = json.loads((stage_dir / "_stats.json").read_text())
