@@ -23,6 +23,7 @@ nav:
     - Data Cleaning: tutorials/data-cleaning.md
     - Speaker Analysis: tutorials/speaker-analysis.md
   - Guides:
+    - Existing Transcripts: guides/existing-transcripts.md
     - Fine-tuning Formats: guides/finetuning-formats.md
     - Operator Plugins: guides/operator-plugins.md
   - Concepts:

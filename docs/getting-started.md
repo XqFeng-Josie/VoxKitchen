@@ -3,10 +3,13 @@
 ## Install
 
 ```bash
-pipx install voxkitchen      # recommended: isolated from your other packages
+pipx install git+https://github.com/XqFeng-Josie/VoxKitchen   # isolated from your other packages
 # or
-pip install voxkitchen
+pip install git+https://github.com/XqFeng-Josie/VoxKitchen
 ```
+
+This installs the current version. Until 0.4.0 is released, the version on PyPI is 0.3.1,
+which lacks much of what this documentation describes, for example `vkit demo`.
 
 Python 3.10 or newer is all you need. The base install is small and contains no
 torch, ASR or TTS packages.
@@ -50,6 +53,10 @@ your operators:
 | `fish-speech` | Fish-Speech isolated runtime | 31 GB |
 | `latest` | Mixed pipelines across ASR, diarization, TTS, Fish-Speech, and core operators | 64 GB |
 
+Until 0.4.0 is released, the published images are version 0.3.1. For the current version,
+build an image in a clone of the repository with `vkit docker build slim` and run it with
+`vkit docker run --image voxkitchen:slim pipeline.yaml`.
+
 `vkit validate pipeline.yaml` prints the image a pipeline needs. To check that
 Docker works, run the demo that ships inside the images:
 
@@ -77,9 +84,9 @@ vkit docker run --tag asr pipeline.yaml
 vkit inspect run work/
 ```
 
-If a run is interrupted, add `--resume` to continue it. See
-[Resume](reference/pipeline-yaml.md#resume) for what is reused after you edit a
-pipeline.
+If a run is interrupted, add `--resume` to continue it. Also use `--resume` after you
+have added recordings or edited the pipeline: finished work is reused. See
+[Resume](reference/pipeline-yaml.md#resume).
 
 Available templates:
 

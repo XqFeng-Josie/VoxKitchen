@@ -87,6 +87,22 @@ class WordCountOperator(Operator):
         return CutSet(out)
 ```
 
+### What `process` receives
+
+By default `process` is called with **one cut at a time**, in several worker processes, and
+VoxKitchen saves the result. When the same cut comes back in a later run, the saved result
+is used and `process` is not called. So:
+
+- The result for a cut may depend only on the cut, the config and your code. If an operator
+  compares cuts or writes one shared file, set `parallelizable = False`. It then gets all
+  cuts in one call and always runs in full.
+- Load models in `setup()`, which runs once per worker.
+- Write files to `self.ctx.stage_dir / "derived"`, name them after the cut id, and refer to
+  them in the returned cut: in its recording, or as a path in `custom`. VoxKitchen then
+  notices if a file is gone and calls `process` again.
+- After editing the operator, run with `--resume-from <stage>`. A stage that is complete is
+  not computed again otherwise.
+
 !!! warning "Do NOT use `@register_operator`"
     The `@register_operator` decorator is the built-in registration mechanism
     (used inside `voxkitchen/operators/`).  For plugins the entry point **is**

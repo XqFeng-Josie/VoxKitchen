@@ -57,8 +57,8 @@ vkit docker run pipeline.yaml --work-dir ./work/run1    # Override work_dir
 |------|---------|
 | `--dry-run` | Parse + validate the pipeline, resolve the stage plan, exit without executing. |
 | `--no-preflight` | Skip the static field-contract pre-flight checks. |
-| `--resume` | Continue the most recent run of this pipeline instead of starting a new one. |
-| `--resume-from STAGE` | Re-run from `STAGE`, reusing the checkpoints before it. |
+| `--resume` | Continue the most recent run of this pipeline instead of starting a new one. Also after adding recordings or editing the pipeline, see [Resume](pipeline-yaml.md#resume). |
+| `--resume-from STAGE` | Compute `STAGE` and all stages after it again, in the most recent run. |
 | `--stop-at STAGE` | Stop after `STAGE` completes. |
 | `--keep-intermediates` | Disable GC; keep every stage's derived audio on disk. |
 | `--num-gpus N` | Override the pipeline YAML's `num_gpus`. |

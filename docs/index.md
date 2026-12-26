@@ -10,7 +10,7 @@ get a training manifest plus a report where you can listen to what was kept and
 what was dropped.
 
 ```bash
-pipx install voxkitchen
+pipx install git+https://github.com/XqFeng-Josie/VoxKitchen
 vkit demo
 ```
 
@@ -45,6 +45,7 @@ vkit init my-project --template speaker   # Speaker analysis
 ## Reference
 
 - [Operators](reference/operators.md) — all 55 operators with config and YAML examples
+- [Existing Transcripts](guides/existing-transcripts.md) — use subtitles or text files instead of ASR
 - [Fine-tuning Formats](guides/finetuning-formats.md) — write the files F5-TTS, GPT-SoVITS, Qwen3-TTS and others train on
 - [Dataset Catalog](datasets/index.md) — dataset recipes and `vkit docker download`
 - [CLI Commands](reference/cli.md) — complete CLI reference

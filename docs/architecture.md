@@ -12,7 +12,7 @@ datasets with full provenance tracking.
 
 **Target users:** Speech researchers (ASR, TTS, speaker recognition, speech LLMs).
 
-**Key guarantees:** Reproducible, resumable, inspectable pipelines. Every stage checkpoints to disk; `--resume` continues from the last completed stage.
+**Key guarantees:** Reproducible, resumable, inspectable pipelines. Every result is saved to disk; `--resume` continues with the cuts that are not done.
 
 ---
 
@@ -229,7 +229,8 @@ vkit docker run pipeline.yaml
 [Loader] YAML -> PipelineSpec (Pydantic validation + interpolation)
   |
   v
-[Runner] Resume check -> first stage that is missing or whose config changed
+[Runner] Resume check -> first stage that is missing or whose config changed,
+                         or stage 0 if the input changed
   |
   v
 [Ingest] DirScan | Manifest | Recipe -> initial CutSet
@@ -239,7 +240,7 @@ vkit docker run pipeline.yaml
   For each stage:
     1. Instantiate operator + config
     2. Select executor (CPU pool or GPU pool)
-    3. Shard CutSet across workers
+    3. Hand the cuts without a saved result to the workers
     4. Workers: setup() -> process() -> teardown()
     5. Write cuts.jsonl.gz + _SUCCESS marker
     6. Run GC on expired derived audio
@@ -253,11 +254,13 @@ vkit docker run pipeline.yaml
 ```
 work_dir/
   run.yaml                    # spec snapshot
+  _input.json.gz              # key of every input cut, to notice changes
   00_resample/
     cuts.jsonl.gz             # output manifest
     _SUCCESS                  # completion marker
     _errors.jsonl             # per-cut errors (if any)
     _stats.json               # timing, throughput
+    _progress/                # result of every input cut
     derived/                  # new audio files (if produces_audio)
   01_vad/
     cuts.jsonl.gz
@@ -268,19 +271,23 @@ work_dir/
 
 ### Executors
 
-**CpuPoolExecutor:** `multiprocessing.Pool` with spawn context. Shards CutSet, runs operator per shard. Config passed as JSON (not pickled) for cross-process safety.
+**CpuPoolExecutor** starts N worker processes (spawn). **GpuPoolExecutor** starts one per
+GPU, pinned to it via `CUDA_VISIBLE_DEVICES` before torch is imported. The operator sees
+`cuda:0`. An existing `CUDA_VISIBLE_DEVICES` is respected: workers only use the devices it
+lists.
 
-**GpuPoolExecutor:** Spawns N subprocesses, each pinned to one GPU via `CUDA_VISIBLE_DEVICES` before torch import. Operator sees `cuda:0`. An existing `CUDA_VISIBLE_DEVICES` is respected: workers only use the devices it lists.
+A worker asks for the next cut when it has finished one, so long recordings do not hold up
+the others. Workers share the CPU cores: `OMP_NUM_THREADS` and its relatives are set to
+cores / workers, unless the user has set them. A worker that dies ends the stage with an
+error.
 
-Operators with `parallelizable = False` run once over the full CutSet. This is
-used for batch exporters such as `pack_huggingface`, where multiple workers
-would otherwise write the same output directory.
+Operators with `parallelizable = False` run once over the full CutSet. This is for
+exporters such as `pack_huggingface` and for `audio_fingerprint_dedup`, which compare cuts
+or write one shared output.
 
-**Error handling:** If a sharded stage fails, retries cut-by-cut. Bad cuts are
-logged to `_errors.jsonl`, and a clean rerun removes stale error files. If every
-cut in a stage fails, the stage fails and the run stops. Batch
-stages with `parallelizable = False` fail atomically instead of falling back to
-per-cut retries.
+**Error handling:** A cut that fails is logged to `_errors.jsonl` and costs no other work.
+If every cut in a stage fails, the stage fails and the run stops. Stages with
+`parallelizable = False` fail as a whole.
 
 ### Resume & Checkpointing
 
@@ -288,7 +295,20 @@ A stage is complete iff `cuts.jsonl.gz` and `_SUCCESS` exist and the fingerprint
 stored in `_SUCCESS` matches the current YAML. The fingerprint covers the ingest
 block and the operator and args of the stage and all stages before it, so editing
 one stage invalidates that stage and everything after it. `_SUCCESS` is written
-atomically after the manifest is fully flushed.
+atomically after the manifest is fully flushed. The run also starts at the first stage
+if the input has changed since the last run.
+
+A stage that runs again still uses the results in its `_progress/` directory. Each belongs
+to a key, which is a digest of the input cut without its provenance and of its audio: the
+checksum of the samples for audio written by a stage, size and modification time for other
+files. A saved result is used if
+
+- the key is the same,
+- the files that the operator wrote for it have not been changed or deleted since, and
+- the operator, its args, the files named in its args, its source file, the stage directory
+  and the VoxKitchen version are the same as well.
+
+See `voxkitchen/pipeline/progress.py`.
 
 ```bash
 vkit docker run pipeline.yaml                    # new run (or reuse a fixed work_dir)

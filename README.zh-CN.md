@@ -27,9 +27,12 @@ checkpoint，最后产出训练用的 manifest 和一份可以直接试听的报
 ## 一分钟试用
 
 ```bash
-pipx install voxkitchen     # 或：pip install voxkitchen
+pipx install git+https://github.com/XqFeng-Josie/VoxKitchen     # 或：pip install ...
 vkit demo
 ```
+
+<!-- 0.4.0 发布后改回 "pipx install voxkitchen"，并删除下面关于镜像的说明。 -->
+这样安装的是当前版本。PyPI 上的 0.3.1 还没有 demo。
 
 不需要 Docker、GPU，也不用下载模型（也可以[直接在 Colab 里运行](https://colab.research.google.com/github/XqFeng-Josie/VoxKitchen/blob/main/examples/quickstart.ipynb)）。demo 会拿一段干净录音和一段带噪录音，切成短句，
 测量质量，然后丢掉带噪的那段：
@@ -97,9 +100,9 @@ stages:
   - { name: pack, op: pack_jsonl }
 ```
 
-- **中途断了？** `--resume` 从最近一次运行停下的 stage 继续。
-- **改了阈值？** `--resume-from filter` 会复用它之前的所有结果。如果 `work_dir`
-  是固定路径，直接重跑即可：只会重算配置有变化的 stage 及其后续 stage。
+- **中途断了？** `--resume` 从最近一次运行停下的那条录音继续，stage 做到一半也可以。
+- **又有新录音？** 放进 `data/` 再用 `--resume`：只处理新增和改过的文件。
+- **改了阈值？** 同样用 `--resume`：改动的 stage 之前的结果全部复用。
 - **结果不对劲？** `vkit inspect trace <cut-id> --in <work-dir>` 查看某个片段是怎么来的；
   `vkit inspect errors <work-dir>` 列出失败的片段和原因。
 
@@ -123,6 +126,11 @@ stages:
 
 <sub>均为压缩后大小，已包含模型。`fish-speech` 和 `latest` 为 0.3.1 的数据。</sub>
 
+**0.4.0 发布之前**，线上的镜像仍是 0.3.1：体积更大，也不支持 `pack_finetune`、
+`transcript_glob` 等新功能。可以自己构建当前版本：
+`git clone https://github.com/XqFeng-Josie/VoxKitchen && cd VoxKitchen && vkit docker build slim`，
+然后用 `vkit docker run --image voxkitchen:slim pipeline.yaml` 运行。
+
 ## 能做什么
 
 | 目标 | 从这里开始 | 镜像 |
@@ -131,6 +139,7 @@ stages:
 | ASR 训练数据 | `vkit init my-asr --template asr` | `asr` |
 | TTS 训练数据 | `vkit init my-tts --template tts` | `asr` |
 | 播客、会议录音切成单说话人 TTS 片段 | [`podcast-to-tts.yaml`](https://github.com/XqFeng-Josie/VoxKitchen/blob/main/examples/pipelines/podcast-to-tts.yaml) | `latest` |
+| 已经有字幕或文本的录音 | [`existing-transcripts.yaml`](https://github.com/XqFeng-Josie/VoxKitchen/blob/main/examples/pipelines/existing-transcripts.yaml) | `slim` |
 | F5-TTS、GPT-SoVITS、Qwen3-TTS 等项目的微调数据 | 最后一个 stage 用 [`pack_finetune`](https://github.com/XqFeng-Josie/VoxKitchen/blob/main/docs/guides/finetuning-formats.md) | 任意 |
 | 说话人与语种分析 | `vkit init my-speakers --template speaker` | `latest` |
 | 用内置音色合成语音 | [Speaker TTS 教程](https://github.com/XqFeng-Josie/VoxKitchen/blob/main/docs/tutorials/tts-speaker.md) | `tts` |

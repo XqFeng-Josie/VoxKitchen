@@ -57,6 +57,9 @@ matches a line, run the stage and everything after it again.
 - **`cer_wer`:** the word error rate compared the text without spaces, as one word.
   Vowels of Hindi, Thai, Tamil and other scripts with combining marks were ignored.
 - **`snr_estimate`:** the value did not measure noise, see *Changed*.
+- **`bandwidth_estimate`:** the value was twice the bandwidth. Telephone audio, which has
+  about 4 kHz, was reported as 8 kHz and passed `metrics.bandwidth_khz > 4`, also in the
+  `cleaning` template. Divide your thresholds by two, and use `> 5` to drop telephone audio.
 - **Files with the same name in different folders** overwrote each other or got the
   same id in `pack_jsonl`, and `reference_text_glob` gave every file in a folder the
   same transcript.
@@ -71,6 +74,13 @@ matches a line, run the stage and everything after it again.
 
 ### Added
 
+- **Progress is saved for every recording or segment.** A run that was interrupted
+  continues in the middle of a stage. `--resume` after adding, replacing or deleting
+  recordings, or in a fixed `work_dir` the same command again, processes only what is new.
+  Before, an interrupted stage started from zero, and new recordings were not noticed at all.
+- `transcript_glob` of the `dir` ingest reads transcripts (`.txt`) and subtitles (`.srt`,
+  `.vtt`) next to the audio, so `pack_finetune` and the other exporters work without ASR.
+  See the new guide *Existing Transcripts*.
 - `vkit demo`: a complete run on bundled audio in a few seconds, with no Docker,
   GPU or downloads.
 - `examples/quickstart.ipynb` runs the demo and a transcription in Colab.
@@ -95,6 +105,14 @@ matches a line, run the stage and everything after it again.
 
 ### Changed
 
+- Operators get one cut per call of `process`, unless they set `parallelizable = False`.
+  This matters for plugins that compare cuts with each other: set it.
+- Workers take the next cut when they are done with one, instead of getting a fixed share.
+- `num_cpu_workers` defaults to the number of cores that the process may use, for example
+  under SLURM, instead of all cores of the machine.
+- The `cleaning` template no longer drops recordings of 60 seconds and more.
+- When no cut is left at the end, `vkit run` names the stage that dropped the last ones and
+  the filter conditions they failed.
 - **`snr_estimate` values are different; review your thresholds.** It now compares
   speech with the noise floor. The old peak-to-RMS ratio did not measure noise:
   white noise scored about 14 dB and passed `metrics.snr > 10`.
@@ -112,7 +130,7 @@ matches a line, run the stage and everything after it again.
 - The audio written by the last audio-producing stage is kept when a run finishes.
   It used to be deleted although the final manifest pointed at it. The same goes for
   audio that an exporter in the middle of a pipeline refers to.
-- Re-running a stage empties its directory first.
+- Re-running a stage deletes the old files in its directory that it does not use again.
 - A stage in which every cut failed now stops the run.
 - Unreadable input files are skipped with a warning instead of aborting the run.
 - Recipes raise an error for a missing or misspelled subset, an interrupted download
@@ -140,6 +158,13 @@ matches a line, run the stage and everything after it again.
 
 ### Fixed
 
+- Several workers were often slower than one, because each started one thread per core.
+  `resample` of 800 short files with 8 workers on 16 cores took 125 seconds and now takes 3.
+- A run waited forever if the system killed a worker, for example because the memory was
+  used up. It now stops with an error that says so.
+- One bad file made its worker process its whole share a second time.
+- `vkit validate` and `vkit run` report misspelled `ingest` arguments, and a wrong `root`
+  gives one line instead of a traceback.
 - `pip install "voxkitchen[asr]"` was not enough to run `faster_whisper_asr`, which
   imported torch only to look for a GPU. The `funasr` and `enhance` extras now
   install torch, which their packages need but do not declare.

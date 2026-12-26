@@ -28,9 +28,12 @@ training manifest together with a report you can listen to.
 ## Try it in a minute
 
 ```bash
-pipx install voxkitchen     # or: pip install voxkitchen
+pipx install git+https://github.com/XqFeng-Josie/VoxKitchen     # or: pip install ...
 vkit demo
 ```
+
+<!-- Until 0.4.0 is released: then "pipx install voxkitchen", and remove the note on images below. -->
+This installs the current version. The one on PyPI, 0.3.1, does not have the demo yet.
 
 No Docker, no GPU, no model downloads. (Or [run it in Colab](https://colab.research.google.com/github/XqFeng-Josie/VoxKitchen/blob/main/examples/quickstart.ipynb).) The demo takes one clean and one noisy
 recording, cuts them into utterances, measures their quality and drops the noisy
@@ -101,10 +104,12 @@ stages:
   - { name: pack, op: pack_jsonl }
 ```
 
-- **Interrupted?** `--resume` continues the latest run at the stage that stopped.
-- **Changed a threshold?** `--resume-from filter` reuses everything before it. In a
-  fixed `work_dir`, just run again: only the stages whose settings changed, and
-  those after them, are recomputed.
+- **Interrupted?** `--resume` continues the latest run at the recording where it
+  stopped, also in the middle of a stage.
+- **More recordings?** Put them into `data/` and use `--resume`: only new and changed
+  files are processed.
+- **Changed a threshold?** `--resume` again: everything before the changed stage is
+  reused.
 - **Something looks off?** `vkit inspect trace <cut-id> --in <work-dir>` shows how a
   segment was produced; `vkit inspect errors <work-dir>` lists what failed and why.
 
@@ -129,6 +134,12 @@ starts and prints both ways to fix it.
 
 <sub>Compressed size, models included. `fish-speech` and `latest` are as of 0.3.1.</sub>
 
+**Until 0.4.0 is released**, the published images are version 0.3.1. They are larger,
+and new features such as `pack_finetune` and `transcript_glob` do not work in them.
+Build a current image with
+`git clone https://github.com/XqFeng-Josie/VoxKitchen && cd VoxKitchen && vkit docker build slim`,
+then run pipelines with `vkit docker run --image voxkitchen:slim pipeline.yaml`.
+
 ## What you can build
 
 | Goal | Start with | Image |
@@ -137,6 +148,7 @@ starts and prints both ways to fix it.
 | ASR training data | `vkit init my-asr --template asr` | `asr` |
 | TTS training data | `vkit init my-tts --template tts` | `asr` |
 | Podcasts or meetings to single-speaker TTS clips | [`podcast-to-tts.yaml`](https://github.com/XqFeng-Josie/VoxKitchen/blob/main/examples/pipelines/podcast-to-tts.yaml) | `latest` |
+| Audio that already has subtitles or transcripts | [`existing-transcripts.yaml`](https://github.com/XqFeng-Josie/VoxKitchen/blob/main/examples/pipelines/existing-transcripts.yaml) | `slim` |
 | Input files for F5-TTS, GPT-SoVITS, Qwen3-TTS, ... | [`pack_finetune`](https://github.com/XqFeng-Josie/VoxKitchen/blob/main/docs/guides/finetuning-formats.md) as the last stage | any |
 | Speaker and language analysis | `vkit init my-speakers --template speaker` | `latest` |
 | Speech in a built-in voice | [Speaker TTS tutorial](https://github.com/XqFeng-Josie/VoxKitchen/blob/main/docs/tutorials/tts-speaker.md) | `tts` |

@@ -78,7 +78,15 @@ ingest:
   args:
     root: /path/to/audio          # Required.
     recursive: true               # Optional (default: true).
+    transcript_glob: "*.srt"      # Optional.
 ```
+
+| Argument | Meaning |
+|----------|---------|
+| `root` | Directory with the audio files. |
+| `recursive` | Also scan the directories below it. |
+| `transcript_glob` | Text files next to the audio, such as `"*.srt"` or `"*.txt"`. Their text becomes the transcript, so no ASR is needed. Subtitles (`.srt`, `.vtt`) give one cut per subtitle. See [Existing Transcripts](../guides/existing-transcripts.md). |
+| `reference_text_glob` | Text files next to the audio that `cer_wer` compares with the ASR text. The exporters do not use them as the transcript. |
 
 ### `manifest` — Load a pre-built CutSet
 
@@ -108,8 +116,8 @@ Available recipes (run `vkit recipes` for the full list of 13): `librispeech`,
 
 ### Resume
 
-Every stage writes a checkpoint. To continue a run that crashed or was
-interrupted:
+Stages save their result for every recording or segment as soon as it is done. To
+continue a run that crashed or was interrupted:
 
 ```bash
 vkit docker run pipeline.yaml --resume          # Continue the latest run
@@ -123,11 +131,29 @@ What happens without a flag depends on `work_dir`:
 - With a fixed path, re-running continues in that directory. Completed stages are
   reused.
 
-A completed stage is reused only while its configuration is unchanged. If you
-edit a stage, that stage and everything after it run again; earlier stages are
-kept. If audio they need was already garbage-collected, the run goes back to the
-stage that produces it. Input files are not compared: after adding or replacing
-audio under `ingest.args.root`, start a new run.
+What is reused then:
+
+| Since the last run | What runs |
+|---|---|
+| It was interrupted, or a worker crashed | The recordings or segments that were not finished. |
+| Files were added to or replaced in the input | These files, in all stages. Results of deleted files are removed. |
+| You edited a stage | That stage. Later stages run only for segments that they have not seen, so you can try out filter conditions without transcribing again. |
+| Nothing | Nothing. |
+
+- **Exporters** (`pack_*`, except `pack_manifest`) and `audio_fingerprint_dedup` need all
+  segments at once. They always run in full.
+- **To compute a stage again** that has not changed, use `--resume-from`. It also
+  computes all stages after it again. Do this after replacing files that a stage names in
+  its `args`, such as noise recordings or a local model. If that run is interrupted,
+  continue it without `--resume-from`.
+- **Failed segments** are not tried again while their file and the stage are unchanged.
+  `--resume-from` does that too.
+- **New input is found** by scanning the input folder again. If the folder is missing or
+  empty, the earlier results are kept. The input of a `recipe` is not checked.
+- **Deleted audio is written again.** By default, intermediate audio is deleted when no
+  later stage needs it (`gc_mode: aggressive`). A run that needs it again goes back to
+  the stage that wrote it. Later stages still reuse their results, if the audio is the
+  same as before.
 
 ### Partial Execution
 
@@ -149,11 +175,12 @@ Before any data is processed — by `vkit validate`, by `vkit run` /
 `--dry-run` mode — a **static pre-flight check** runs over the stage chain.
 
 Pre-flight seeds an available-field set from the ingest source — `dir` starts
-with just `audio` (plus `custom.reference_text` when a `reference_text_glob` is
-set); `recipe` adds supervision fields; `manifest` additionally assumes the
-`metrics.*` / `custom.*` namespaces may be present, since it loads a
-previously-built CutSet — then walks each stage in order, consulting each
-operator's [field contract](../architecture.md#field-contracts).
+with just `audio` (plus `supervisions.text` when a `transcript_glob` is set, and
+`custom.reference_text` when a `reference_text_glob` is); `recipe` adds
+supervision fields; `manifest` additionally assumes the `metrics.*` / `custom.*`
+namespaces may be present, since it loads a previously-built CutSet — then walks
+each stage in order, consulting each operator's
+[field contract](../architecture.md#field-contracts).
 
 | Outcome | Trigger | Effect |
 |---------|---------|--------|
@@ -209,10 +236,14 @@ in the current environment.
 Stages execute sequentially. Each stage:
 
 1. Receives the CutSet from the previous stage
-2. Splits it across CPU/GPU workers when the operator is shard-safe
-3. Runs the operator on each shard
-4. Merges results and writes `cuts.jsonl.gz` + `_SUCCESS` marker + `_stats.json`
+2. Leaves out the cuts whose results are already saved
+3. Hands the others to CPU/GPU workers one at a time, and saves each result
+4. Writes `cuts.jsonl.gz` + `_stats.json` + `_SUCCESS` marker
 
-Failed cuts in shard-safe stages are logged to `_errors.jsonl` and skipped, so
-the pipeline continues. Batch exporters such as `pack_huggingface` run once
-over the whole CutSet and fail atomically to avoid partial output directories.
+Failed cuts are logged to `_errors.jsonl` and skipped, so the pipeline continues.
+Batch exporters such as `pack_huggingface` run once over the whole CutSet and fail
+as a whole, to avoid partial output directories.
+
+The default number of CPU workers is the number of cores that the process may use, and
+the workers share the cores between them. To give each worker another number of threads,
+set `OMP_NUM_THREADS`.

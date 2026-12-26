@@ -64,7 +64,7 @@ snr = estimate_snr("noisy.wav")
 # 18.3 (dB)
 
 bandwidth = estimate_bandwidth("maybe_upsampled.wav")
-# 8000.0 (Hz — real content is 8kHz despite 16kHz header)
+# 8000.0 (Hz: the audio was recorded at 8 kHz, whatever its file says)
 ```
 
 ## Gender Classification

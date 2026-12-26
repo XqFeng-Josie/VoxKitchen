@@ -127,7 +127,7 @@ vkit inspect errors work/
 Resume or stop at stages through the Docker wrapper:
 
 ```bash
-vkit docker run --tag asr pipeline.yaml --resume            # continue the latest run
+vkit docker run --tag asr pipeline.yaml --resume            # continue the latest run, or process added recordings
 vkit docker run --tag asr pipeline.yaml --resume-from vad   # re-run from a stage
 vkit docker run --tag asr pipeline.yaml --stop-at asr
 ```

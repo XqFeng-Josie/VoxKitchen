@@ -51,6 +51,7 @@ the files locally.
 | `demo-no-asr.yaml` | Small CPU-friendly demo with bundled audio | `slim` |
 | `demo-full.yaml` | Full demo with VAD, quality metrics, ASR, gender, filtering | `asr` |
 | `dir-resample-pack.yaml` | Directory ingest, resample, normalize, Kaldi export | `slim` |
+| `existing-transcripts.yaml` | Audio with subtitles or transcripts to fine-tuning data, no ASR | `slim` |
 | `lhotse-export.yaml` | Export with Lhotse manifests | `slim` |
 | `data-cleaning.yaml` | Quality metrics, dedup, filtering, JSONL export | `slim` |
 | `asr-training-data.yaml` | VAD, augmentation, ASR labeling, HuggingFace export | `asr` |

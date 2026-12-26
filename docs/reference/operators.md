@@ -945,7 +945,8 @@ with simhash.  Cuts whose hash is within ``similarity_threshold`` bits
 
 Detects files that were upsampled from a lower sample rate — e.g., an
 8 kHz telephone recording saved as 48 kHz WAV will show
-``bandwidth_khz ≈ 4.0``.
+``bandwidth_khz`` between 3.8 and 4.3. A 16 kHz recording shows up to 8.
+To drop telephone audio, filter on ``metrics.bandwidth_khz > 5``.
 
 Computes STFT, measures mean power per frequency bin, then finds the
 frequency where energy drops sharply (ratio method). Writes:

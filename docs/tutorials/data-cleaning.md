@@ -54,11 +54,11 @@ plays samples that were kept and dropped.
 
 | kHz | Meaning |
 |:---:|---------|
-| < 4 | Telephone quality (8kHz sample rate equivalent) |
-| 4–7 | Wideband telephony |
-| > 7 | Full-band — genuine high-quality recording |
+| up to 4.5 | Telephone quality (recorded at 8 kHz) |
+| 5–8 | Wideband speech (recorded at 16 kHz) |
+| > 8 | Recorded at 24 kHz or more. Only a file with that sample rate can show it. |
 
-A file saved as 16kHz WAV but with bandwidth 3.5 kHz was **upsampled from 8kHz** — the extra samples contain no real information.
+A file saved as 16kHz WAV but with bandwidth 4 kHz was **upsampled from 8kHz** — the extra samples contain no real information. Audio that was clipped after the upsampling can show a higher value, because clipping adds high frequencies.
 
 ## Customization
 
