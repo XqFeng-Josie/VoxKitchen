@@ -21,6 +21,9 @@ ingest:
     recursive: true
 
 stages:
+  # Every file is judged as a whole. To judge the utterances of long recordings
+  # one by one, add { name: vad, op: silero_vad } after resample.
+
   # 1. Normalize format
   - name: resample
     op: resample
@@ -50,10 +53,9 @@ stages:
     args:
       conditions:
         - "duration > 0.5"
-        - "duration < 60"
         - "metrics.snr > 10"
         - "metrics.clipping_ratio < 0.01"
-        - "metrics.bandwidth_khz > 4"
+        - "metrics.bandwidth_khz > 5"  # telephone audio has about 4
 
   # 5. Pack results with all metrics
   - name: pack

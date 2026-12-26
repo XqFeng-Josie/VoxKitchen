@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import pytest
+
 try:
     import torch  # noqa: F401
 except ImportError:
-    import pytest
-
     pytest.skip("torch not available", allow_module_level=True)
 
 from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
+import soundfile as sf
+from scipy.signal import firwin, lfilter
 from voxkitchen.operators.quality.bandwidth_estimate import (
     BandwidthEstimateConfig,
     BandwidthEstimateOperator,
@@ -20,6 +23,7 @@ from voxkitchen.operators.registry import get_operator
 from voxkitchen.schema.cut import Cut
 from voxkitchen.schema.cutset import CutSet
 from voxkitchen.schema.provenance import Provenance
+from voxkitchen.tools import estimate_bandwidth
 from voxkitchen.utils.audio import recording_from_file
 
 
@@ -64,7 +68,26 @@ def test_bandwidth_estimate_adds_metric(
     assert len(result) == 1
     assert "bandwidth_khz" in result[0].metrics
     assert isinstance(result[0].metrics["bandwidth_khz"], float)
-    assert result[0].metrics["bandwidth_khz"] > 0.0
+
+
+@pytest.mark.parametrize("file_sr", [16000, 48000])
+@pytest.mark.parametrize("true_sr", [8000, 16000])
+def test_upsampled_audio_shows_the_bandwidth_of_the_original(
+    tmp_path: Path, make_run_context, true_sr: int, file_sr: int
+) -> None:
+    """Regression: it returned twice the bandwidth, so telephone audio passed as wideband."""
+    audio = np.random.default_rng(0).normal(scale=0.1, size=3 * file_sr)
+    if true_sr < file_sr:
+        audio = lfilter(firwin(801, 0.95 * true_sr / file_sr), 1, audio)
+    path = tmp_path / "upsampled.wav"
+    sf.write(path, audio, file_sr)
+
+    op = BandwidthEstimateOperator(BandwidthEstimateConfig(), ctx=make_run_context("bandwidth"))
+    op.setup()
+    cut = next(iter(op.process(CutSet([_cut_from_path(path)]))))
+
+    assert cut.metrics["bandwidth_khz"] == pytest.approx(true_sr / 2000, abs=0.4)
+    assert estimate_bandwidth(path) == pytest.approx(true_sr, abs=800)
 
 
 def test_bandwidth_estimate_preserves_other_metrics(

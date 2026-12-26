@@ -60,7 +60,7 @@ def _wer_tokens(words: list[str]) -> list[str]:
 
 
 class CerWerConfig(OperatorConfig):
-    hypothesis_field: str = "text"
+    hypothesis_field: str = "text"  # no effect; kept so that existing pipelines still load
     reference_field: str = "reference_text"
     normalize: bool = True  # strip tags/punctuation/spaces before comparison
 

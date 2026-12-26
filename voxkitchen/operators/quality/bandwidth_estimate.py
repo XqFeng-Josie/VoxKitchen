@@ -22,7 +22,8 @@ class BandwidthEstimateOperator(Operator):
 
     Detects files that were upsampled from a lower sample rate — e.g., an
     8 kHz telephone recording saved as 48 kHz WAV will show
-    ``bandwidth_khz ≈ 4.0``.
+    ``bandwidth_khz`` between 3.8 and 4.3. A 16 kHz recording shows up to 8.
+    To drop telephone audio, filter on ``metrics.bandwidth_khz > 5``.
 
     Computes STFT, measures mean power per frequency bin, then finds the
     frequency where energy drops sharply (ratio method). Writes:
@@ -82,8 +83,8 @@ class BandwidthEstimateOperator(Operator):
         cutoff = (torch.log(ratios + 1e-12) > 12).to(torch.int).argmax()
 
         if cutoff > 0:
-            bw_khz = float(round(freq[cutoff].item() * 2 / 1000, 2))
+            bw_khz = float(round(freq[cutoff].item() / 1000, 2))
         else:
-            bw_khz = float(round(sr / 1000, 2))
+            bw_khz = float(round(sr / 2000, 2))
 
         return cut.model_copy(update={"metrics": {**cut.metrics, "bandwidth_khz": bw_khz}})

@@ -163,7 +163,7 @@ def estimate_bandwidth(audio_path: str | Path) -> float:
     op = BandwidthEstimateOperator(BandwidthEstimateConfig(), ctx)
     op.setup()
     result = next(iter(op.process(CutSet([cut]))))
-    return result.metrics.get("bandwidth_khz", 0.0) * 1000  # kHz → Hz
+    return result.metrics.get("bandwidth_khz", 0.0) * 2000
 
 
 # ---------------------------------------------------------------------------
